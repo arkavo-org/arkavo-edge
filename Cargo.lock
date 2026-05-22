@@ -667,6 +667,7 @@ dependencies = [
  "arkavo-crypto",
  "arkavo-device-identity",
  "arkavo-test-macros",
+ "blake3",
  "security-framework",
  "security-framework-sys",
  "serde",
