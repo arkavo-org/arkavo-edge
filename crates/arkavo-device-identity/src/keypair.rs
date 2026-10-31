@@ -14,84 +14,6 @@ const AGENT_KEYPAIR_FILENAME: &str = "agent_identity_keypair";
 /// Data is sealed to its public half, so it has to outlive the process.
 const KAS_MLKEM_KEY_FILENAME: &str = "agent_kas_mlkem1024_key";
 
-/// Write `bytes` to `path` so the file is never readable by anyone but its
-/// owner, not even for an instant: the content is staged in a sibling file
-/// created with mode 0600 and then renamed over the target. Writing in place
-/// and tightening the mode afterwards leaves a world-readable window over a
-/// private key, and lets a concurrent reader see a half-written file.
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    let tmp = stage_private(path, bytes)?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        DeviceIdentityError::Storage(format!("Failed to write file: {}", e))
-    })
-}
-
-/// Write `bytes` to `path` only if nothing is there, with the same guarantees
-/// as [`write_private`]. Returns whether this call wrote the file.
-///
-/// A hard link either places the complete staged file or fails because the
-/// name is taken, so of two processes starting together exactly one key is
-/// kept and neither can see a partial one.
-fn write_private_if_absent(path: &std::path::Path, bytes: &[u8]) -> Result<bool> {
-    let tmp = stage_private(path, bytes)?;
-    let linked = std::fs::hard_link(&tmp, path);
-    let _ = std::fs::remove_file(&tmp);
-    match linked {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(e) => Err(DeviceIdentityError::Storage(format!(
-            "Failed to write file: {}",
-            e
-        ))),
-    }
-}
-
-/// Stage `bytes` in a sibling of `path` created with mode 0600, and return
-/// the staged file's path.
-fn stage_private(path: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf> {
-    use std::io::Write;
-
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let stem = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("keypair");
-    let tmp = path.with_file_name(format!(
-        ".{stem}.{}.{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    // A leftover from a killed run would defeat `create_new`, which is what
-    // guarantees the mode is applied rather than inherited.
-    let _ = std::fs::remove_file(&tmp);
-
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-
-    let staged = (|| -> std::io::Result<()> {
-        let mut file = options.open(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()
-    })();
-
-    match staged {
-        Ok(()) => Ok(tmp),
-        Err(e) => {
-            let _ = std::fs::remove_file(&tmp);
-            Err(DeviceIdentityError::Storage(format!(
-                "Failed to write file: {}",
-                e
-            )))
-        }
-    }
-}
-
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
@@ -131,7 +53,7 @@ mod platform {
     }
 
     fn write(filename: &str, keypair_bytes: &[u8]) -> Result<()> {
-        super::write_private(&keypair_path(filename)?, keypair_bytes)
+        crate::private_file::write_private(&keypair_path(filename)?, keypair_bytes)
     }
 
     fn remove(filename: &str) -> Result<()> {
@@ -226,7 +148,7 @@ mod platform {
     }
 
     fn write(filename: &str, keypair_bytes: &[u8]) -> Result<()> {
-        super::write_private(&keypair_path(filename)?, keypair_bytes)
+        crate::private_file::write_private(&keypair_path(filename)?, keypair_bytes)
     }
 
     fn remove(filename: &str) -> Result<()> {
@@ -321,7 +243,7 @@ mod platform {
     }
 
     fn write(filename: &str, keypair_bytes: &[u8]) -> Result<()> {
-        super::write_private(&keypair_path(filename)?, keypair_bytes)
+        crate::private_file::write_private(&keypair_path(filename)?, keypair_bytes)
     }
 
     fn remove(filename: &str) -> Result<()> {
@@ -377,6 +299,12 @@ mod platform {
             .map_err(|e| DeviceIdentityError::Storage(format!("Failed to read mtime: {}", e)))?;
         Ok(Some(ts))
     }
+}
+
+/// Where an identity file named `filename` lives, beside the keypair slots
+/// and under the same test override.
+pub(crate) fn slot_path(filename: &str) -> Result<std::path::PathBuf> {
+    platform::slot_path(filename)
 }
 
 /// Filesystem locations of the device, agent and KAS key slots, in that order.
@@ -449,7 +377,7 @@ pub fn get_kas_mlkem_key() -> Result<Option<Vec<u8>>> {
 /// could open nothing after a restart.
 pub fn store_kas_mlkem_key_if_absent(key_bytes: &[u8]) -> Result<Vec<u8>> {
     let path = platform::slot_path(KAS_MLKEM_KEY_FILENAME)?;
-    if write_private_if_absent(&path, key_bytes)? {
+    if crate::private_file::create_private(&path, key_bytes)? {
         return Ok(key_bytes.to_vec());
     }
     get_kas_mlkem_key()?.ok_or_else(|| {

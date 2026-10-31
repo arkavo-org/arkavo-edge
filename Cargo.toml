@@ -48,6 +48,8 @@ members = [
     "crates/arkavo-github",
     "crates/arkavo-cef",
     "crates/arkavo-device-identity",
+    "crates/arkavo-secure-enclave",
+    "crates/arkavo-key-statement",
     "crates/arkavo-attestation",
     "crates/arkavo-crypto",
     "crates/arkavo-cwt",
@@ -144,6 +146,8 @@ default-members = [
     "crates/arkavo-snpe",
     "crates/arkavo-orchestrator",
     "crates/arkavo-device-identity",
+    "crates/arkavo-secure-enclave",
+    "crates/arkavo-key-statement",
     "crates/arkavo-identity",
     "crates/arkavo-attestation",
     "crates/arkavo-crypto",
@@ -180,7 +184,7 @@ resolver = "2"
 
 [workspace.package]
 
-version = "0.114.0"
+version = "0.115.0"
 edition = "2024"
 rust-version = "1.91.0"
 authors = ["Arkavo Contributors"]
