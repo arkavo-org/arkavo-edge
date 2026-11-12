@@ -131,3 +131,19 @@ scenarios:
       - confirm() treats a 404 as a claim that changed, and takes only an answer that names the approved owner and records the agreement as success
       - The command is not an agent tool; nothing in the agent loop can agree to an owner
     refs: [crates/arkavo-agent-auth/src/ownership.rs, crates/arkavo-agent-auth/src/client.rs, crates/arkavo-cli/src/commands/agent/confirm.rs]
+
+  - id: AAUTH-009
+    name: The owner ends what this machine's agent may do
+    criticality: critical
+    given:
+      - An owner authorized the agent's key
+    when: The owner runs arkavo agent revoke
+    then:
+      - The owner signs in afresh through Arkavo Creator; that token is a Bearer on DELETE /agents/delegations/<agent did> and is never stored
+      - A DID that is not a plain did:key is refused before identity is called, since it becomes part of the path
+      - A 403 keeps identity's words, a 401 says to sign in again, and neither is retried
+      - An agent with no identity has nothing to revoke, and none is created
+      - The command says that a token the agent already holds stays valid for up to 15 minutes
+      - The command is not an agent tool; nothing in the agent loop reaches it
+    refs: [crates/arkavo-agent-auth/src/ownership.rs, crates/arkavo-cli/src/commands/agent/revoke.rs]
+    changed: "2026-12-28"

@@ -13,6 +13,7 @@ mod confirm;
 mod enlist;
 mod gpu_residency;
 pub mod listen;
+mod revoke;
 
 /// What a command line asks `arkavo agent` to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -181,6 +182,9 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if args.first().map(String::as_str) == Some("confirm") {
         return confirm::execute(&args[1..]);
     }
+    if args.first().map(String::as_str) == Some("revoke") {
+        return revoke::execute(&args[1..]);
+    }
     match parse_args(args)? {
         Invocation::Help => {
             print_usage();
@@ -213,6 +217,7 @@ USAGE:
     arkavo agent init <name>
     arkavo agent authorize --market-requests
     arkavo agent confirm
+    arkavo agent revoke
     arkavo agent release
 
 SUBCOMMANDS:
@@ -222,6 +227,8 @@ SUBCOMMANDS:
                         Creator (see `arkavo agent authorize --help`)
     confirm             Agree to the account that asked to own this agent from
                         another device (see `arkavo agent confirm --help`)
+    revoke              End what this machine's agent may do for you; approved in
+                        Arkavo Creator (see `arkavo agent revoke --help`)
     release             Forget the orchestrator this agent takes roles from, and its role
     help                Print this help message
 

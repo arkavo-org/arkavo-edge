@@ -50,6 +50,12 @@ pub enum AgentAuthError {
     #[error("Claim request failed: {0}")]
     ClaimRequest(String),
 
+    #[error("Identity refused to revoke this agent: {0}")]
+    RevokeRefused(String),
+
+    #[error("Revoke request failed: {0}")]
+    RevokeRequest(String),
+
     #[error("Token expired")]
     TokenExpired,
 
