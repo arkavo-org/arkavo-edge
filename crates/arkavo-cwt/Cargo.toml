@@ -17,6 +17,7 @@ ed25519-dalek = { workspace = true }
 p256 = { workspace = true }
 base64 = { workspace = true }
 reqwest = { workspace = true }
+arkavo-tls = { path = "../arkavo-tls", default-features = false }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 # `sync` only: the cached key set serializes its refreshes so a burst of
@@ -25,6 +26,7 @@ tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
 arkavo-test-macros = { path = "../arkavo-test-macros" }
+arkavo-tls = { path = "../arkavo-tls", features = ["fallback-aws-lc-rs"] }
 # Tests draw Ed25519 seeds; the runtime crate needs no RNG.
 rand = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
