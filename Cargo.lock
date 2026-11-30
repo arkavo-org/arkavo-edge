@@ -1611,6 +1611,7 @@ dependencies = [
  "arkavo-mcp-tools",
  "arkavo-protocol",
  "arkavo-test-macros",
+ "arkavo-tls",
  "async-trait",
  "chrono",
  "futures",
