@@ -13,6 +13,8 @@ base64 = { workspace = true }
 thiserror = { workspace = true }
 bs58 = "0.5"
 p256 = { workspace = true, features = ["ecdh", "pem"] }
+# Post-quantum TLS provider (pq_tls): aws-lc-rs, ML-KEM-1024 first.
+rustls = { workspace = true, features = ["aws_lc_rs", "std"] }
 
 [dev-dependencies]
 hex = { workspace = true }

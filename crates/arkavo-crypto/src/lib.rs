@@ -1,3 +1,5 @@
+pub mod pq_tls;
+
 use base64::{Engine as _, engine::general_purpose};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use p256::elliptic_curve::Generate;

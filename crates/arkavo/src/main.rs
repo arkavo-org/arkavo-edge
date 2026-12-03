@@ -2,6 +2,11 @@ use std::env;
 use std::process;
 
 fn main() {
+    // Post-quantum TLS (ML-KEM-1024 first) for every rustls connection. rustls
+    // links both aws-lc-rs and ring here, so without an installed default
+    // `ClientConfig::builder()` panics and reqwest falls back to ring.
+    arkavo_crypto::pq_tls::install_default();
+
     let args: Vec<String> = env::args().collect();
 
     // Handle version with git commit hash
