@@ -612,13 +612,14 @@ components:
   - name: attestation
     file: attestation.spec.yaml
     module: arkavo_attestation
-    description: Device attestation and security state
+    description: Device attestation, security state and self-reported model weights evidence
     criticality: critical
-    scenario_count: 6
+    scenario_count: 11
     invariants:
       - Platform evidence collected
       - Security state: Trusted/Suspicious/Compromised
       - Timestamp and device ID in evidence
+      - Model evidence is an unsigned self-report, never a verified claim
 
   - name: browser
     file: browser.spec.yaml
@@ -1074,8 +1075,8 @@ components:
 
 stats:
   total_specs: 88
-  total_scenarios: 885
-  critical_scenarios: 285
+  total_scenarios: 890
+  critical_scenarios: 288
   coverage_areas:
     - authentication
     - authorization
