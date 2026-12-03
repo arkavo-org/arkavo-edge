@@ -887,7 +887,7 @@ mod tests {
 
             // P-256 DIDs have a different prefix than Ed25519
             assert!(did.starts_with("did:key:z"));
-            assert_ne!(did.starts_with("did:key:z6Mk"), true);
+            assert!(!did.starts_with("did:key:z6Mk"));
 
             // Should be parseable
             let restored = P256VerifyingKey::from_did_key(&did).unwrap();
