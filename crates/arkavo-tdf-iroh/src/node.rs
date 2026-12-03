@@ -116,8 +116,11 @@ impl IrohNode {
 
         info!("Starting Iroh node");
 
-        // Create endpoint with iroh's default n0.computer relay/DNS preset.
+        // Create endpoint with iroh's default n0.computer relay/DNS preset and
+        // post-quantum TLS: ML-KEM-1024 first between Arkavo nodes, for the
+        // QUIC handshake and the relay and DNS connections alike.
         let endpoint = Endpoint::builder(N0)
+            .crypto_provider(std::sync::Arc::new(arkavo_crypto::pq_tls::provider()))
             .bind()
             .await
             .map_err(|e| IrohError::EndpointInit(e.to_string()))?;

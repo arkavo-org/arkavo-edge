@@ -517,6 +517,7 @@ name = "arkavo"
 version = "0.107.1"
 dependencies = [
  "arkavo-cli",
+ "arkavo-crypto",
  "serde_json",
  "tempfile",
 ]
@@ -952,6 +953,7 @@ dependencies = [
  "p256",
  "proptest",
  "rand 0.8.6",
+ "rustls",
  "serde",
  "thiserror 2.0.18",
 ]
@@ -2246,6 +2248,7 @@ name = "arkavo-shadow-consolidation"
 version = "0.107.1"
 dependencies = [
  "anyhow",
+ "arkavo-crypto",
  "arkavo-lesson-synthesis",
  "arkavo-test-macros",
  "chrono",
@@ -2385,6 +2388,7 @@ dependencies = [
 name = "arkavo-tdf-iroh"
 version = "0.107.1"
 dependencies = [
+ "arkavo-crypto",
  "arkavo-tdf",
  "arkavo-test-macros",
  "async-trait",

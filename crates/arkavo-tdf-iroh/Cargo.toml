@@ -11,6 +11,7 @@ categories = ["network-programming", "asynchronous"]
 
 [dependencies]
 arkavo-tdf = { path = "../arkavo-tdf" }
+arkavo-crypto = { path = "../arkavo-crypto" }
 async-trait = { workspace = true }
 tokio = { workspace = true, features = ["sync", "rt", "io-util", "time"] }
 tracing = { workspace = true }
