@@ -861,16 +861,13 @@ jobs:
             exit 1
           fi
 
-      - name: Prepare release artifact with ONNX Runtime
+      # No ONNX Runtime dylib is packaged: this feature set does not pull in
+      # `ort`, and where embeddings are enabled `ort` links its runtime
+      # statically, so nothing loads a dylib from beside the binary.
+      - name: Prepare release artifact
         run: |
           mkdir -p release-package
           cp target/aarch64-apple-darwin/release/arkavo release-package/
-          # Download ONNX Runtime for macOS ARM64
-          curl -L -o ort-osx.tgz https://github.com/microsoft/onnxruntime/releases/download/v1.18.0/onnxruntime-osx-arm64-1.18.0.tgz
-          mkdir -p ort-temp
-          tar -xzf ort-osx.tgz -C ort-temp --strip-components=1
-          # Copy the dylib next to the binary for zero-config
-          cp ort-temp/lib/libonnxruntime*.dylib release-package/
           chmod +x release-package/arkavo
 
       - name: Upload binary
@@ -1029,7 +1026,6 @@ jobs:
       - name: Test binary
         run: |
           chmod +x arkavo
-          # Test with bundled ONNX Runtime library
           ./arkavo --version
 
   smoke-test-windows:
