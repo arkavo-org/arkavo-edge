@@ -1,19 +1,28 @@
-//! Model identity attestation.
+//! Content-addressed description of a model weights file.
 //!
-//! Produces verifiable evidence that binds a running agent to the model
-//! weights it loaded — content-addressed by BLAKE3 — together with the runtime
-//! that executes them. The evidence maps directly onto SPIFFE/SPIRE workload
-//! selectors, so a SPIRE workload attestor plugin registered as `model` can
-//! emit exactly the selectors produced here.
+//! [`FileModelAttestor`] hashes a weights file with BLAKE3 and reads the names
+//! its GGUF header declares. The result, [`ModelEvidence`], is a stable key
+//! for "the same weights" and an input a verifier can compare against
+//! reference values.
+//!
+//! It is **not** an attestation result. The evidence is unsigned, bound to no
+//! key, nonce or device, and says nothing about which weights a process has
+//! in memory: this code hashes whatever file the caller points it at, and the
+//! runtime fields are the caller's own words. In the terms of
+//! `docs/swarm-trust-model.md` it is a local process self-report, which must
+//! never be normalized into a verified or measured-runtime claim. Only a
+//! verifier that measures the weights itself, or receives this digest inside
+//! a quote signed by an attested key, can turn it into one. Nothing in this
+//! crate's policy or verifier modules consumes it.
 
 use crate::gguf;
 use crate::{AttestationError, Result};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-/// The inference runtime that loads and executes a model's weights.
+/// The inference runtime a caller says executes a model's weights.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelRuntime {
@@ -61,26 +70,34 @@ impl ModelFormat {
     }
 }
 
-/// Verifiable identity evidence for a model.
+/// Unsigned, self-reported description of a weights file.
+///
+/// Only `weights_digest` and `weights_size` are computed from the bytes.
+/// `model_id`, `architecture`, `quantization`, `gguf_version` and
+/// `tensor_count` repeat what the file's header declares, and `runtime` and
+/// `runtime_version` repeat what the caller passed in. Anyone can construct or
+/// deserialize a value with any contents, so holding one proves nothing: a
+/// relying party must appraise it against its own reference values before
+/// granting anything on its strength. See the module documentation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelEvidence {
     /// Logical model identifier (GGUF `general.name`, else the file stem).
     pub model_id: String,
     /// Content address of the weights file: `blake3:<64 hex chars>`.
     pub weights_digest: String,
-    /// Size of the weights file in bytes.
+    /// Number of bytes hashed into `weights_digest`.
     pub weights_size: u64,
     /// On-disk weights format.
     pub format: ModelFormat,
-    /// Runtime that executes the weights.
+    /// Runtime the caller says executes the weights.
     pub runtime: ModelRuntime,
-    /// Runtime build identifier (engine commit or version), when known.
+    /// Runtime build identifier (engine commit or version), as the caller gave it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime_version: Option<String>,
-    /// Model architecture from the GGUF `general.architecture` key.
+    /// Model architecture declared by the GGUF `general.architecture` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub architecture: Option<String>,
-    /// Quantization scheme derived from the GGUF `general.file_type` key.
+    /// Quantization scheme declared by the GGUF `general.file_type` key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quantization: Option<String>,
     /// GGUF container version, when the file is GGUF.
@@ -89,15 +106,18 @@ pub struct ModelEvidence {
     /// Tensor count declared in the GGUF header.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tensor_count: Option<u64>,
-    /// Unix timestamp (seconds) when the evidence was produced.
+    /// Unix timestamp (seconds) of the local clock when the file was hashed.
     pub timestamp: i64,
 }
 
 impl ModelEvidence {
-    /// SPIRE workload selectors derived from this evidence.
+    /// Candidate SPIRE workload selectors for this description.
     ///
-    /// Each entry is a `model:<key>:<value>` string — the exact form a SPIRE
+    /// Each entry is a `model:<key>:<value>` string, the shape a SPIRE
     /// workload attestor plugin registered under the type `model` would emit.
+    /// They are candidates only: a plugin has to measure the workload's
+    /// weights itself, since selectors copied from a workload's own report
+    /// would let it choose its identity.
     pub fn spire_selectors(&self) -> Vec<String> {
         let mut selectors = vec![
             format!("model:id:{}", self.model_id),
@@ -117,10 +137,11 @@ impl ModelEvidence {
         selectors
     }
 
-    /// A SPIFFE ID proposal for an agent bound to this model.
+    /// A SPIFFE ID an issuer could assign to an agent running this model.
     ///
     /// Shape: `spiffe://<trust_domain>/model/<arch>/<model-id>/<digest-prefix>`,
-    /// each path segment normalized to a URL-safe form.
+    /// each path segment normalized to a URL-safe form. This is a naming
+    /// proposal; it carries no SVID and authenticates nobody.
     pub fn spiffe_id(&self, trust_domain: &str) -> String {
         let arch = self.architecture.as_deref().unwrap_or("unknown");
         let digest_prefix: String = self
@@ -140,12 +161,16 @@ impl ModelEvidence {
     }
 }
 
-/// Attestor that produces [`ModelEvidence`] for a model.
+/// Produces a [`ModelEvidence`] self-report for a model.
+///
+/// "Attest" follows the RATS sense of an attester supplying evidence; the
+/// appraisal that would make it trustworthy is a verifier's job, not this
+/// trait's.
 pub trait ModelAttestor {
     fn attest(&self) -> Result<ModelEvidence>;
 }
 
-/// Attests a model from its on-disk weights file.
+/// Describes a model from a weights file on disk.
 pub struct FileModelAttestor {
     weights_path: PathBuf,
     runtime: ModelRuntime,
@@ -171,14 +196,19 @@ impl FileModelAttestor {
 impl ModelAttestor for FileModelAttestor {
     fn attest(&self) -> Result<ModelEvidence> {
         let path = self.weights_path.as_path();
-        let format = detect_format(path)?;
-        let gguf_meta = if format == ModelFormat::Gguf {
-            let file = File::open(path).map_err(|e| open_err(path, e))?;
-            Some(gguf::parse(&mut BufReader::new(file))?)
-        } else {
-            None
+        let err = |e| read_err(path, e);
+
+        // One handle for sniffing, header parsing and hashing, so the names
+        // and the digest describe the same file even if the path is replaced
+        // while this runs.
+        let mut reader = BufReader::new(File::open(path).map_err(err)?);
+        let format = detect_format(&mut reader, path).map_err(err)?;
+        let gguf_meta = match format {
+            ModelFormat::Gguf => Some(gguf::parse(&mut reader)?),
+            ModelFormat::Safetensors | ModelFormat::Unknown => None,
         };
-        let (weights_digest, weights_size) = digest_file(path)?;
+        reader.seek(SeekFrom::Start(0)).map_err(err)?;
+        let (weights_digest, weights_size) = digest(&mut reader).map_err(err)?;
 
         let model_id = gguf_meta
             .as_ref()
@@ -204,12 +234,12 @@ impl ModelAttestor for FileModelAttestor {
     }
 }
 
-fn detect_format(path: &Path) -> Result<ModelFormat> {
-    let mut magic = [0u8; 4];
-    let read = File::open(path)
-        .and_then(|mut f| f.read(&mut magic))
-        .map_err(|e| open_err(path, e))?;
-    if read == 4 && &magic == b"GGUF" {
+/// GGUF is recognized by its magic; safetensors has none, so its extension is
+/// the only hint.
+fn detect_format<R: Read>(reader: &mut R, path: &Path) -> std::io::Result<ModelFormat> {
+    let mut magic = Vec::with_capacity(4);
+    reader.take(4).read_to_end(&mut magic)?;
+    if magic == b"GGUF" {
         return Ok(ModelFormat::Gguf);
     }
     if path.extension().and_then(|e| e.to_str()) == Some("safetensors") {
@@ -218,19 +248,18 @@ fn detect_format(path: &Path) -> Result<ModelFormat> {
     Ok(ModelFormat::Unknown)
 }
 
-/// Stream the weights file through BLAKE3, returning `(digest, size)`.
-fn digest_file(path: &Path) -> Result<(String, u64)> {
-    let file = File::open(path).map_err(|e| open_err(path, e))?;
-    let size = file.metadata().map_err(|e| open_err(path, e))?.len();
-    let mut reader = BufReader::new(file);
+/// Stream a reader through BLAKE3, returning `(digest, bytes hashed)`.
+fn digest<R: Read>(reader: &mut R) -> std::io::Result<(String, u64)> {
     let mut hasher = blake3::Hasher::new();
+    let mut size = 0u64;
     let mut buf = [0u8; 65536];
     loop {
-        let n = reader.read(&mut buf).map_err(|e| open_err(path, e))?;
+        let n = reader.read(&mut buf)?;
         if n == 0 {
             break;
         }
         hasher.update(&buf[..n]);
+        size += n as u64;
     }
     Ok((format!("blake3:{}", hasher.finalize().to_hex()), size))
 }
@@ -255,14 +284,16 @@ fn path_segment(s: &str) -> String {
         })
         .collect();
     let trimmed = cleaned.trim_matches('-');
-    if trimmed.is_empty() {
+    // SPIFFE forbids the relative segments "." and "..", and `general.name`
+    // comes straight from an untrusted file.
+    if trimmed.chars().all(|c| c == '.') {
         "unknown".to_string()
     } else {
         trimmed.to_string()
     }
 }
 
-fn open_err(path: &Path, e: std::io::Error) -> AttestationError {
+fn read_err(path: &Path, e: std::io::Error) -> AttestationError {
     AttestationError::Model(format!("{}: {e}", path.display()))
 }
 
@@ -276,7 +307,9 @@ fn now_unix() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use arkavo_test_macros::spec;
     use std::io::Write;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     fn put_str(buf: &mut Vec<u8>, s: &str) {
         buf.extend_from_slice(&(s.len() as u64).to_le_bytes());
@@ -286,7 +319,7 @@ mod tests {
     /// A minimal but valid GGUF v3 header for `llama` / `Q4_K_M`.
     fn synthetic_gguf() -> Vec<u8> {
         let mut b = Vec::new();
-        b.extend_from_slice(&0x4655_4747u32.to_le_bytes()); // "GGUF"
+        b.extend_from_slice(b"GGUF");
         b.extend_from_slice(&3u32.to_le_bytes()); // version
         b.extend_from_slice(&128u64.to_le_bytes()); // tensor_count
         b.extend_from_slice(&3u64.to_le_bytes()); // kv_count
@@ -306,12 +339,15 @@ mod tests {
 
     impl TempFile {
         fn new(suffix: &str, bytes: &[u8]) -> Self {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
+            // Tests run in parallel and several create the same suffix, so the
+            // name needs more than a clock reading to stay unique.
+            static NEXT: AtomicU32 = AtomicU32::new(0);
             let mut path = std::env::temp_dir();
-            path.push(format!("arkavo-model-attest-{nanos}-{suffix}"));
+            path.push(format!(
+                "arkavo-model-attest-{}-{}-{suffix}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
             let mut file = File::create(&path).expect("create temp file");
             file.write_all(bytes).expect("write temp file");
             TempFile(path)
@@ -328,6 +364,7 @@ mod tests {
     }
 
     #[test]
+    #[spec("ATT-009")]
     fn runtime_label_and_parsing() {
         assert_eq!(ModelRuntime::LlamaCpp.label(), "llama.cpp");
         assert_eq!(ModelRuntime::Mlx.label(), "mlx");
@@ -344,6 +381,7 @@ mod tests {
     }
 
     #[test]
+    #[spec("ATT-009")]
     fn attests_gguf_model() {
         let tmp = TempFile::new("model.gguf", &synthetic_gguf());
         let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)
@@ -358,12 +396,41 @@ mod tests {
         assert_eq!(evidence.gguf_version, Some(3));
         assert_eq!(evidence.tensor_count, Some(128));
         assert_eq!(evidence.runtime_version.as_deref(), Some("b9999"));
-        assert!(evidence.weights_digest.starts_with("blake3:"));
-        assert_eq!(evidence.weights_digest.len(), "blake3:".len() + 64);
-        assert_eq!(evidence.weights_size, synthetic_gguf().len() as u64);
+        assert!(evidence.timestamp > 0);
     }
 
     #[test]
+    #[spec("ATT-007")]
+    fn digest_covers_the_whole_file_including_the_parsed_header() {
+        let bytes = synthetic_gguf();
+        let tmp = TempFile::new("model.gguf", &bytes);
+        let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)
+            .attest()
+            .unwrap();
+        assert_eq!(
+            evidence.weights_digest,
+            format!("blake3:{}", blake3::hash(&bytes).to_hex())
+        );
+        assert_eq!(evidence.weights_size, bytes.len() as u64);
+    }
+
+    #[test]
+    #[spec("ATT-007")]
+    fn digest_spans_more_than_one_read_buffer() {
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let tmp = TempFile::new("weights.bin", &bytes);
+        let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::Mlx)
+            .attest()
+            .unwrap();
+        assert_eq!(
+            evidence.weights_digest,
+            format!("blake3:{}", blake3::hash(&bytes).to_hex())
+        );
+        assert_eq!(evidence.weights_size, 200_000);
+    }
+
+    #[test]
+    #[spec("ATT-007")]
     fn digest_is_deterministic_and_content_addressed() {
         let tmp = TempFile::new("weights.bin", b"deterministic weights payload");
         let first = FileModelAttestor::new(tmp.path(), ModelRuntime::Mlx)
@@ -374,7 +441,7 @@ mod tests {
             .unwrap();
         assert_eq!(first.weights_digest, second.weights_digest);
 
-        let other = TempFile::new("weights.bin", b"different weights payload");
+        let other = TempFile::new("weights.bin", b"deterministic weights pbyload");
         let third = FileModelAttestor::new(other.path(), ModelRuntime::Mlx)
             .attest()
             .unwrap();
@@ -382,6 +449,7 @@ mod tests {
     }
 
     #[test]
+    #[spec("ATT-009")]
     fn attests_safetensors_without_gguf_fields() {
         let tmp = TempFile::new("weights.safetensors", b"\x00\x01safetensors body");
         let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::Mlx)
@@ -391,28 +459,49 @@ mod tests {
         assert_eq!(evidence.runtime.label(), "mlx");
         assert!(evidence.architecture.is_none());
         assert!(evidence.gguf_version.is_none());
+        assert!(evidence.runtime_version.is_none());
         // No GGUF name: model_id falls back to the file stem.
         assert!(evidence.model_id.ends_with("weights"));
     }
 
     #[test]
-    fn unknown_format_for_unrecognized_file() {
-        let tmp = TempFile::new("blob.bin", b"not a known model container");
-        let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)
+    #[spec("ATT-009")]
+    fn unknown_format_for_unrecognized_or_tiny_file() {
+        for bytes in [&b"not a known model container"[..], b"GG", b""] {
+            let tmp = TempFile::new("blob.bin", bytes);
+            let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)
+                .attest()
+                .unwrap();
+            assert_eq!(evidence.format, ModelFormat::Unknown);
+            assert_eq!(evidence.weights_size, bytes.len() as u64);
+        }
+    }
+
+    /// A file that claims to be GGUF but is not parseable yields no evidence,
+    /// rather than a digest paired with names the header never established.
+    #[test]
+    #[spec("ATT-009")]
+    fn malformed_gguf_is_an_error_not_partial_evidence() {
+        let mut bytes = synthetic_gguf();
+        bytes.truncate(bytes.len() - 2);
+        let tmp = TempFile::new("model.gguf", &bytes);
+        let err = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)
             .attest()
-            .unwrap();
-        assert_eq!(evidence.format, ModelFormat::Unknown);
+            .unwrap_err();
+        assert!(err.to_string().contains("malformed GGUF header"), "{err}");
     }
 
     #[test]
+    #[spec("ATT-007")]
     fn missing_file_is_an_error() {
         let result =
             FileModelAttestor::new("/nonexistent/arkavo/model.gguf", ModelRuntime::LlamaCpp)
                 .attest();
-        assert!(result.is_err());
+        assert!(matches!(result, Err(AttestationError::Model(_))));
     }
 
     #[test]
+    #[spec("ATT-010")]
     fn spire_selectors_cover_all_evidence_fields() {
         let tmp = TempFile::new("model.gguf", &synthetic_gguf());
         let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)
@@ -426,20 +515,18 @@ mod tests {
         assert!(selectors.contains(&"model:runtime-version:b9999".to_string()));
         assert!(selectors.contains(&"model:arch:llama".to_string()));
         assert!(selectors.contains(&"model:quant:Q4_K_M".to_string()));
-        assert!(
-            selectors
-                .iter()
-                .any(|s| s.starts_with("model:weights:blake3:"))
-        );
+        assert!(selectors.contains(&format!("model:weights:{}", evidence.weights_digest)));
     }
 
     #[test]
+    #[spec("ATT-010")]
     fn spire_selectors_omit_absent_optional_fields() {
         let tmp = TempFile::new("weights.bin", b"opaque");
         let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::Mlx)
             .attest()
             .unwrap();
         let selectors = evidence.spire_selectors();
+        assert_eq!(selectors.len(), 4);
         assert!(!selectors.iter().any(|s| s.starts_with("model:arch:")));
         assert!(
             !selectors
@@ -449,6 +536,7 @@ mod tests {
     }
 
     #[test]
+    #[spec("ATT-011")]
     fn spiffe_id_is_url_safe_and_normalized() {
         let tmp = TempFile::new("model.gguf", &synthetic_gguf());
         let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)
@@ -457,11 +545,33 @@ mod tests {
         let id = evidence.spiffe_id("agents.arkavo.com");
         assert!(id.starts_with("spiffe://agents.arkavo.com/model/llama/ministral-3-8b/"));
         assert!(!id.contains(' '));
-        // trailing segment is the 16-char digest prefix
-        assert_eq!(id.rsplit('/').next().unwrap().len(), 16);
+        // The trailing segment is the first 16 hex characters of the digest.
+        assert_eq!(
+            id.rsplit('/').next().unwrap(),
+            &evidence.weights_digest["blake3:".len()..][..16]
+        );
     }
 
     #[test]
+    #[spec("ATT-011")]
+    fn spiffe_id_uses_unknown_for_absent_or_unusable_segments() {
+        let tmp = TempFile::new("weights.bin", b"opaque");
+        let mut evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::Mlx)
+            .attest()
+            .unwrap();
+        // ".." and "." would be relative path segments, which SPIFFE forbids.
+        for hostile in ["../ /", "..", ".", "///", ""] {
+            evidence.model_id = hostile.to_string();
+            let id = evidence.spiffe_id("agents.arkavo.com/");
+            assert!(
+                id.starts_with("spiffe://agents.arkavo.com/model/unknown/unknown/"),
+                "{hostile:?} gave {id}"
+            );
+        }
+    }
+
+    #[test]
+    #[spec("ATT-009")]
     fn evidence_serde_round_trip() {
         let tmp = TempFile::new("model.gguf", &synthetic_gguf());
         let evidence = FileModelAttestor::new(tmp.path(), ModelRuntime::LlamaCpp)

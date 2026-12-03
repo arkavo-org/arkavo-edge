@@ -1,4 +1,5 @@
 use arkavo_attestation::{FileModelAttestor, ModelAttestor, ModelFormat, ModelRuntime};
+use arkavo_test_macros::spec;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -10,7 +11,7 @@ fn synthetic_gguf() -> Vec<u8> {
         buf.extend_from_slice(s.as_bytes());
     }
     let mut b = Vec::new();
-    b.extend_from_slice(&0x4655_4747u32.to_le_bytes()); // "GGUF"
+    b.extend_from_slice(b"GGUF");
     b.extend_from_slice(&3u32.to_le_bytes()); // version
     b.extend_from_slice(&291u64.to_le_bytes()); // tensor_count
     b.extend_from_slice(&3u64.to_le_bytes()); // kv_count
@@ -30,12 +31,11 @@ struct TempFile(PathBuf);
 
 impl TempFile {
     fn new(name: &str, bytes: &[u8]) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
         let mut path = std::env::temp_dir();
-        path.push(format!("arkavo-model-attest-it-{nanos}-{name}"));
+        path.push(format!(
+            "arkavo-model-attest-it-{}-{name}",
+            std::process::id()
+        ));
         File::create(&path)
             .and_then(|mut f| f.write_all(bytes))
             .expect("write temp model file");
@@ -50,8 +50,9 @@ impl Drop for TempFile {
 }
 
 #[test]
+#[spec("ATT-009")]
 fn test_end_to_end_model_attestation_to_spire_selectors() {
-    println!("\n=== End-to-End Model Attestation Test ===\n");
+    println!("\n=== End-to-End Model Evidence Test ===\n");
 
     let model = TempFile::new("ministral-3-8b-Q4_K_M.gguf", &synthetic_gguf());
 
@@ -115,6 +116,7 @@ fn test_end_to_end_model_attestation_to_spire_selectors() {
 }
 
 #[test]
+#[spec("ATT-009")]
 fn test_mlx_safetensors_attestation() {
     println!("\n=== MLX / safetensors Attestation Test ===\n");
 
