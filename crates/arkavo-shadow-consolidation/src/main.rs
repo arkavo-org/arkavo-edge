@@ -53,8 +53,6 @@ struct Args {
 #[tokio::main]
 #[allow(clippy::disallowed_methods)] // #[tokio::main] expands to Runtime::block_on
 async fn main() -> anyhow::Result<()> {
-    // Post-quantum TLS (ML-KEM-1024 first) for reqwest; see arkavo_crypto::pq_tls.
-    arkavo_crypto::pq_tls::install_default();
     let args = Args::parse();
     arkavo_tls::init_process_tls().context("initializing TLS")?;
     let dry_run = args.dry_run;

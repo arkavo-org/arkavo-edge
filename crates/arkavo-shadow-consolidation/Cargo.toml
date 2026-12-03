@@ -27,7 +27,6 @@ arkavo-tls = { path = "../arkavo-tls", default-features = false }
 chrono = { workspace = true }
 clap = { workspace = true }
 reqwest = { workspace = true }
-arkavo-crypto = { path = "../arkavo-crypto" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }

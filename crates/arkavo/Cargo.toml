@@ -62,7 +62,6 @@ crypto-profile = ["arkavo-cli/crypto-profile"]
 
 [dependencies]
 arkavo-cli = { path = "../arkavo-cli", default-features = false }
-arkavo-crypto = { path = "../arkavo-crypto" }
 
 [dev-dependencies]
 serde_json.workspace = true

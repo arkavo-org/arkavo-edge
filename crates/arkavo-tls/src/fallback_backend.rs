@@ -21,13 +21,30 @@ pub(super) fn validate_fallback_options(options: &TlsOptions) -> Result<(), TlsE
     Ok(())
 }
 
+#[cfg(feature = "fallback-aws-lc-rs")]
+const FALLBACK_KX_GROUPS: &[&dyn rustls::crypto::SupportedKxGroup] = &[
+    rustls::crypto::aws_lc_rs::kx_group::MLKEM1024,
+    rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768,
+    rustls::crypto::aws_lc_rs::kx_group::X25519,
+    rustls::crypto::aws_lc_rs::kx_group::SECP384R1,
+    rustls::crypto::aws_lc_rs::kx_group::SECP256R1,
+];
+
+#[cfg(feature = "fallback-aws-lc-rs")]
+fn fallback_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::CryptoProvider {
+        kx_groups: FALLBACK_KX_GROUPS.to_vec(),
+        ..rustls::crypto::aws_lc_rs::default_provider()
+    }
+}
+
 pub(super) fn init_process_tls(options: &TlsOptions) -> Result<ProcessTlsReport, TlsError> {
     validate_fallback_options(options)?;
 
     #[cfg(feature = "fallback-aws-lc-rs")]
     {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
-            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+            let _ = fallback_provider().install_default();
         }
         debug!(
             backend = "rustls-aws-lc-rs",
@@ -72,7 +89,7 @@ pub(super) fn crypto_provider() -> Result<Arc<rustls::crypto::CryptoProvider>, T
 
     #[cfg(feature = "fallback-aws-lc-rs")]
     {
-        Ok(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        Ok(Arc::new(fallback_provider()))
     }
 
     #[cfg(not(feature = "fallback-aws-lc-rs"))]
@@ -159,5 +176,23 @@ mod tests {
             );
             assert!(err.to_string().contains("crypto-profile"));
         }
+    }
+
+    #[cfg(feature = "fallback-aws-lc-rs")]
+    #[test]
+    fn fallback_provider_prefers_mlkem1024_then_hybrid() {
+        let names: Vec<rustls::NamedGroup> = fallback_provider()
+            .kx_groups
+            .iter()
+            .map(|g| g.name())
+            .collect();
+        assert_eq!(
+            names[..2],
+            [
+                rustls::NamedGroup::MLKEM1024,
+                rustls::NamedGroup::X25519MLKEM768
+            ]
+        );
+        assert!(names.contains(&rustls::NamedGroup::X25519));
     }
 }
