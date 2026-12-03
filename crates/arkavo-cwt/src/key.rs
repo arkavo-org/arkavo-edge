@@ -174,18 +174,27 @@ fn expect_curve(key: &CoseKey, label: i64, curve: EllipticCurve) -> Result<(), C
     }
 }
 
+/// A fresh Ed25519 signing key for tests. `SigningKey::generate` wants a
+/// `rand_core` 0.10 generator, which the workspace's `rand` does not provide;
+/// a signing key is exactly its 32-byte seed, so drawing the seed is the same
+/// operation.
+#[cfg(test)]
+pub(crate) fn random_ed25519_signing_key() -> ed25519_dalek::SigningKey {
+    ed25519_dalek::SigningKey::from_bytes(&rand::random())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use coset::iana::Algorithm;
-    use ed25519_dalek::Signer as _;
-    // p256 0.14 signs through signature 3; ed25519-dalek 2 is still on 2.
+    // One trait signs for both curves: ed25519-dalek and p256 re-export the
+    // same `signature` crate.
     use p256::ecdsa::signature::Signer as _;
     use p256::elliptic_curve::Generate;
 
     #[test]
     fn ed25519_round_trips_through_cose_key() {
-        let signing = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+        let signing = random_ed25519_signing_key();
         let key = VerifyingKey::Ed25519(signing.verifying_key());
         let back = VerifyingKey::from_cose_key(&key.to_cose_key()).unwrap();
         assert_eq!(back.public_key_bytes(), key.public_key_bytes());
@@ -210,7 +219,7 @@ mod tests {
 
     #[test]
     fn tampered_signature_is_bad_signature() {
-        let signing = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+        let signing = random_ed25519_signing_key();
         let key = VerifyingKey::Ed25519(signing.verifying_key());
         let mut sig = signing.sign(b"data").to_bytes();
         sig[0] ^= 0x01;
@@ -225,7 +234,7 @@ mod tests {
     /// because its `kty` and curve line up.
     #[test]
     fn declared_algorithm_must_match_the_key_type() {
-        let signing = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+        let signing = random_ed25519_signing_key();
         let mut cose = VerifyingKey::Ed25519(signing.verifying_key()).to_cose_key();
         cose.alg = Some(coset::RegisteredLabelWithPrivate::Assigned(
             Algorithm::ES256,

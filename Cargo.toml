@@ -234,7 +234,7 @@ rand_distr = "0.4"
 bytes = "1.8"
 parking_lot = "0.12"
 sysinfo = "0.34"
-ed25519-dalek = "2.1"
+ed25519-dalek = "3.0"
 coset = "0.4"
 ciborium = "0.2"
 p256 = { version = "0.14", features = ["ecdsa"] }

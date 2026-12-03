@@ -25,8 +25,7 @@ tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
 arkavo-test-macros = { path = "../arkavo-test-macros" }
-# Tests generate keypairs; the runtime crate needs no RNG.
-ed25519-dalek = { workspace = true, features = ["rand_core"] }
+# Tests draw Ed25519 seeds; the runtime crate needs no RNG.
 rand = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 wiremock = "0.6"

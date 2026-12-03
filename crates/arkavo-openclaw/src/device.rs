@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
+use rand::RngCore;
 use sha2::{Digest, Sha256};
 use tracing::{debug, info};
 
@@ -29,8 +30,12 @@ pub struct ChallengeSignParams<'a> {
 impl DeviceIdentity {
     /// Generate a new random Ed25519 keypair.
     pub fn generate() -> Self {
-        let mut rng = rand::thread_rng();
-        let signing_key = SigningKey::generate(&mut rng);
+        // ed25519-dalek's own `generate` takes a `rand_core` 0.10 generator,
+        // which the workspace's `rand` does not provide. It only fills the
+        // 32-byte seed, so doing that here yields the same key.
+        let mut seed = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut seed);
+        let signing_key = SigningKey::from_bytes(&seed);
         let device_id = derive_device_id(&signing_key.verifying_key());
         info!("generated new device identity: {device_id}");
         Self {

@@ -1006,7 +1006,7 @@ mod tests {
         let public_key = keypair.public_key();
 
         let message = b"test message";
-        let mut signature = keypair.sign(message);
+        let signature = keypair.sign(message);
 
         // Single bit flip in signature should invalidate it
         for i in 0..signature.len() {
