@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::MarketError;
 
 mod proof;
+mod tls;
 
 /// The market.
 pub const MARKET_URL: &str = "https://market.arkavo.com";
@@ -110,13 +111,9 @@ impl MarketClient {
         identity: AgentAuthConfig,
     ) -> Result<Self, MarketError> {
         let origin = market_origin(market_url)?;
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
         Ok(Self {
             origin,
-            http,
+            http: tls::http_client()?,
             identity: AgentAuthClient::with_config(identity)?,
         })
     }

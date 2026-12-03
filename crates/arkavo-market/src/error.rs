@@ -53,6 +53,9 @@ pub enum MarketError {
     #[error("The market address is not usable: {0}")]
     InvalidEndpoint(String),
 
+    #[error("Could not set up TLS for the market: {0}")]
+    Tls(String),
+
     #[error("Could not reach the market: {0}")]
     Http(#[from] reqwest::Error),
 }
