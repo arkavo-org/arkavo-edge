@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
+use rand::RngCore;
 use sha2::{Digest, Sha256};
 use tracing::{debug, info};
 
@@ -29,8 +30,12 @@ pub struct ChallengeSignParams<'a> {
 impl DeviceIdentity {
     /// Generate a new random Ed25519 keypair.
     pub fn generate() -> Self {
-        let mut rng = rand::thread_rng();
-        let signing_key = SigningKey::generate(&mut rng);
+        // ed25519-dalek's own `generate` takes a `rand_core` 0.10 generator,
+        // which the workspace's `rand` does not provide. It only fills the
+        // 32-byte seed, so doing that here yields the same key.
+        let mut seed = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut seed);
+        let signing_key = SigningKey::from_bytes(&seed);
         let device_id = derive_device_id(&signing_key.verifying_key());
         info!("generated new device identity: {device_id}");
         Self {
@@ -281,6 +286,60 @@ mod tests {
         let id2 = DeviceIdentity::load_or_create(&dir).unwrap();
         assert_eq!(id1.device_id(), id2.device_id());
         assert_eq!(id1.public_key_base64url(), id2.public_key_base64url());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// RFC 8032 section 7.1, test 1, through every encoding the gateway and
+    /// the key file see. The expected signature comes from an independent
+    /// Ed25519 implementation, so a paired device keeps its identity across a
+    /// change of signing library.
+    #[test]
+    fn persisted_key_yields_the_known_device_id_and_signature() {
+        let dir = std::env::temp_dir().join(format!("arkavo-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seed = hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+            .unwrap();
+        std::fs::write(dir.join("device-key.bin"), &seed).unwrap();
+
+        let id = DeviceIdentity::load_or_create(&dir).unwrap();
+        assert_eq!(
+            id.device_id(),
+            "21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9"
+        );
+        assert_eq!(
+            id.public_key_base64url(),
+            "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        );
+        let scopes = vec!["operator.admin".to_string(), "operator.read".to_string()];
+        let signed = id.sign_challenge(&ChallengeSignParams {
+            client_id: "cli",
+            client_mode: "cli",
+            role: "operator",
+            scopes: &scopes,
+            signed_at_ms: 1_700_000_000_000,
+            token: "tok",
+            nonce: "nonce-1",
+        });
+        assert_eq!(
+            signed.signature,
+            "kMEsv5DlRXL79YoLFisi-pLJ-uQlfLqVl9mFi_TIgNgOeiYC1a--9P3Du8beMo7SED2fUXxKjuN4_3KrqoT8DA"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A fresh identity is written as the bare 32-byte seed, the format
+    /// `load_or_create` reads back.
+    #[test]
+    fn new_identity_is_persisted_as_the_raw_seed() {
+        let dir = std::env::temp_dir().join(format!("arkavo-test-{}", uuid::Uuid::new_v4()));
+        let id = DeviceIdentity::load_or_create(&dir).unwrap();
+        let stored = std::fs::read(dir.join("device-key.bin")).unwrap();
+        assert_eq!(stored.len(), 32);
+        let seed: [u8; 32] = stored.try_into().unwrap();
+        assert_eq!(
+            URL_SAFE_NO_PAD.encode(SigningKey::from_bytes(&seed).verifying_key().as_bytes()),
+            id.public_key_base64url()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

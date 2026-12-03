@@ -52,7 +52,7 @@ pub fn get_network_ip() -> Result<Ipv4Addr, NetworkError> {
                 continue;
             }
 
-            candidates.push((ipv4, interface.name.clone()));
+            candidates.push((ipv4, interface.name));
         }
     }
 

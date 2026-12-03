@@ -174,18 +174,27 @@ fn expect_curve(key: &CoseKey, label: i64, curve: EllipticCurve) -> Result<(), C
     }
 }
 
+/// A fresh Ed25519 signing key for tests. `SigningKey::generate` wants a
+/// `rand_core` 0.10 generator, which the workspace's `rand` does not provide;
+/// a signing key is exactly its 32-byte seed, so drawing the seed is the same
+/// operation.
+#[cfg(test)]
+pub(crate) fn random_ed25519_signing_key() -> ed25519_dalek::SigningKey {
+    ed25519_dalek::SigningKey::from_bytes(&rand::random())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use coset::iana::Algorithm;
-    use ed25519_dalek::Signer as _;
-    // p256 0.14 signs through signature 3; ed25519-dalek 2 is still on 2.
+    // One trait signs for both curves: ed25519-dalek and p256 re-export the
+    // same `signature` crate.
     use p256::ecdsa::signature::Signer as _;
     use p256::elliptic_curve::Generate;
 
     #[test]
     fn ed25519_round_trips_through_cose_key() {
-        let signing = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+        let signing = random_ed25519_signing_key();
         let key = VerifyingKey::Ed25519(signing.verifying_key());
         let back = VerifyingKey::from_cose_key(&key.to_cose_key()).unwrap();
         assert_eq!(back.public_key_bytes(), key.public_key_bytes());
@@ -210,7 +219,7 @@ mod tests {
 
     #[test]
     fn tampered_signature_is_bad_signature() {
-        let signing = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+        let signing = random_ed25519_signing_key();
         let key = VerifyingKey::Ed25519(signing.verifying_key());
         let mut sig = signing.sign(b"data").to_bytes();
         sig[0] ^= 0x01;
@@ -225,7 +234,7 @@ mod tests {
     /// because its `kty` and curve line up.
     #[test]
     fn declared_algorithm_must_match_the_key_type() {
-        let signing = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+        let signing = random_ed25519_signing_key();
         let mut cose = VerifyingKey::Ed25519(signing.verifying_key()).to_cose_key();
         cose.alg = Some(coset::RegisteredLabelWithPrivate::Assigned(
             Algorithm::ES256,
@@ -238,6 +247,38 @@ mod tests {
         // A key that declares nothing is used as its type describes it.
         cose.alg = None;
         assert!(VerifyingKey::from_cose_key(&cose).is_ok());
+    }
+
+    /// RFC 8032 section 7.1, test 1, as a COSE_Key (RFC 8152 section 13.2):
+    /// `{1: 1 (OKP), 3: -8 (EdDSA), -1: 6 (Ed25519), -2: x}`. A published key
+    /// set is read by other implementations, so the bytes are pinned rather
+    /// than only round-tripped.
+    #[test]
+    fn ed25519_cose_key_and_signature_match_the_rfc8032_vector() {
+        use coset::CborSerializable;
+
+        const PUBLIC: [u8; 32] = [
+            0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64,
+            0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68,
+            0xf7, 0x07, 0x51, 0x1a,
+        ];
+        const SIGNATURE: [u8; 64] = [
+            0xe5, 0x56, 0x43, 0x00, 0xc3, 0x60, 0xac, 0x72, 0x90, 0x86, 0xe2, 0xcc, 0x80, 0x6e,
+            0x82, 0x8a, 0x84, 0x87, 0x7f, 0x1e, 0xb8, 0xe5, 0xd9, 0x74, 0xd8, 0x73, 0xe0, 0x65,
+            0x22, 0x49, 0x01, 0x55, 0x5f, 0xb8, 0x82, 0x15, 0x90, 0xa3, 0x3b, 0xac, 0xc6, 0x1e,
+            0x39, 0x70, 0x1c, 0xf9, 0xb4, 0x6b, 0xd2, 0x5b, 0xf5, 0xf0, 0x59, 0x5b, 0xbe, 0x24,
+            0x65, 0x51, 0x41, 0x43, 0x8e, 0x7a, 0x10, 0x0b,
+        ];
+        let mut expected = vec![0xa4, 0x01, 0x01, 0x03, 0x27, 0x20, 0x06, 0x21, 0x58, 0x20];
+        expected.extend_from_slice(&PUBLIC);
+
+        let key = VerifyingKey::Ed25519(ed25519_dalek::VerifyingKey::from_bytes(&PUBLIC).unwrap());
+        assert_eq!(key.to_cose_key().to_vec().unwrap(), expected);
+        assert_eq!(key.public_key_bytes(), PUBLIC);
+
+        let back = VerifyingKey::from_cose_key(&CoseKey::from_slice(&expected).unwrap()).unwrap();
+        assert_eq!(back.public_key_bytes(), PUBLIC);
+        back.verify(Algorithm::EdDSA, b"", &SIGNATURE).unwrap();
     }
 
     /// `key_ops` says what the key may be used for. One published for signing

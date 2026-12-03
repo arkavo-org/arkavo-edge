@@ -79,7 +79,7 @@ mod tests {
     }
 
     fn signed_payload(payload: Vec<u8>, tagged: bool, prefix: bool) -> (Vec<u8>, VerifyingKey) {
-        let signing = ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng);
+        let signing = crate::key::random_ed25519_signing_key();
         let protected = HeaderBuilder::new()
             .algorithm(coset::iana::Algorithm::EdDSA)
             .key_id(b"k1".to_vec())
@@ -174,9 +174,7 @@ mod tests {
     #[test]
     fn wrong_key_fails_verification() {
         let (bytes, _) = signed(true, true);
-        let other = VerifyingKey::Ed25519(
-            ed25519_dalek::SigningKey::generate(&mut rand::rngs::OsRng).verifying_key(),
-        );
+        let other = VerifyingKey::Ed25519(crate::key::random_ed25519_signing_key().verifying_key());
         assert!(matches!(
             parse(&bytes).unwrap().verify(&other),
             Err(CwtError::BadSignature)
