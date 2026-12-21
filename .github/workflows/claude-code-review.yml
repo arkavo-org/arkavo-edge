@@ -262,18 +262,16 @@ jobs:
             --max-turns 150
             --disallowedTools "Agent,Monitor,WebFetch,WebSearch,NotebookEdit"
             --allowedTools "mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details,mcp__github_ci__download_job_log"
-          # Reads inside the checkout need no rule. The only write access is one file and one
-          # exact command. (Edit(path) also covers the Write tool.)
+          # Reads inside the checkout, git included, need no rule. Do not add one such as
+          # Bash(git diff:*): it would also allow --output, which writes files anywhere. The only
+          # write access is one file and one exact command. (Edit(path) also covers Write.)
           settings: |
             {
               "env": { "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1" },
               "permissions": {
                 "allow": [
                   "Edit(.claude-review-scratch/decision.json)",
-                  "Bash(git diff:*)",
-                  "Bash(git log:*)",
-                  "Bash(git show:*)",
-                  "Bash(gh pr view:*)",
+                  "Bash(gh pr view ${{ github.event.pull_request.number }} --json statusCheckRollup)",
                   "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews --method POST --input .claude-review-scratch/decision.json)"
                 ]
               }
