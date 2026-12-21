@@ -17,6 +17,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       upload_url: ${{ steps.create_release.outputs.upload_url }}
+      publish: ${{ steps.check_release.outputs.publish }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -33,17 +34,27 @@ jobs:
           VERSION=$(grep '^version =' Cargo.toml | head -n 1 | cut -d'"' -f2)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
 
+      # Changes without code merge without a new version. They must not rebuild a version that
+      # is already released, because the uploads replace its files. A rerun for the released
+      # commit and a manual run still build.
       - name: Check if release exists
         id: check_release
         run: |
-          if gh release view ${{ steps.version.outputs.version }} >/dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "Release ${{ steps.version.outputs.version }} already exists"
+          publish=true
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            released=$(git rev-parse --verify --quiet "refs/tags/$VERSION^{commit}" || true)
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$released" != "$GITHUB_SHA" ]; then
+              publish=false
+            fi
+            echo "Release $VERSION already exists; publish=$publish"
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "Release ${{ steps.version.outputs.version }} does not exist"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Release $VERSION does not exist"
           fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
         env:
+          VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create Release
@@ -52,6 +63,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
           name: ${{ steps.version.outputs.version }}
           draft: false
           prerelease: true
@@ -86,6 +98,7 @@ jobs:
 
   build-linux-x86_64:
     needs: release
+    if: needs.release.outputs.publish == 'true'
     name: Build Linux (x86_64)
     runs-on: ubuntu-22.04
     strategy:
@@ -185,6 +198,7 @@ jobs:
 
   build-linux-arm64:
     needs: release
+    if: needs.release.outputs.publish == 'true'
     name: Build Linux (ARM64)
     runs-on: ubuntu-22.04
     steps:
@@ -250,6 +264,7 @@ jobs:
 
   build-macos-arm64:
     needs: release
+    if: needs.release.outputs.publish == 'true'
     name: Build macOS (ARM64)
     runs-on: macos-latest
     steps:
@@ -365,6 +380,7 @@ jobs:
 
   build-macos-pkg:
     needs: release
+    if: needs.release.outputs.publish == 'true'
     name: Build macOS .pkg Installer
     runs-on: macos-latest
     steps:
@@ -717,6 +733,7 @@ jobs:
 
   build-windows-x86_64:
     needs: release
+    if: needs.release.outputs.publish == 'true'
     name: Build Windows x86_64
     runs-on: windows-2022
     steps:

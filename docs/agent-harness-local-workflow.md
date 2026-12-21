@@ -100,7 +100,7 @@ Run at **Checkpoint** markers below. Mirrors the expensive parts of CI that matt
 
 ### Tier F — Final Gate (before first push + PR)
 
-Everything in Tier C **plus** security scripts + version bump + locked checks that CI will enforce.
+Everything in Tier C **plus** security scripts + version bump (code changes only) + locked checks that CI will enforce.
 
 ---
 
@@ -440,7 +440,7 @@ the default interactive coding path (multi-step tools, quality, compaction, …)
 - [ ] Tier C checkpoints: CP1 … CP?
 - [ ] Tier F: fmt, build, clippy, harness tests
 - [ ] Security scripts: (list pass / skip+reason)
-- [ ] Version bumped vs main
+- [ ] Version bumped vs main (code changes only)
 
 ## Test plan for reviewers
 - cargo nextest run -p arkavo-agent-runtime

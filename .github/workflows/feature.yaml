@@ -68,9 +68,17 @@ jobs:
             test "$(printf '%s\n' "$@" | sort -V | head -n 1)" != "$1"
           }
 
-          if [ "$PR_VERSION" = "$MAIN_VERSION" ]; then
+          # What this PR changes against its own base, which is the layer below in a stack.
+          CHANGED=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
+          NEEDS_BUMP=$(.github/scripts/files-needing-version-bump.sh <<< "$CHANGED")
+
+          if [ "$PR_VERSION" = "$MAIN_VERSION" ] && [ -z "$NEEDS_BUMP" ]; then
+            echo "✅ No code changes, so no version bump is needed"
+          elif [ "$PR_VERSION" = "$MAIN_VERSION" ]; then
             echo "❌ ERROR: Version has not been incremented!"
             echo "The version in Cargo.toml must be greater than the current version on main branch."
+            echo "These changes need a new version:"
+            echo "$NEEDS_BUMP" | sed 's/^/  /'
             echo ""
             echo "Current version on main: $MAIN_VERSION"
             echo "Your PR version:        $PR_VERSION"
