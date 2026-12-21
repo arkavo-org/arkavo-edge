@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-arp"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-browser"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-budget"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
  "arkavo-dataflow",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-context"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-llm",
  "async-trait",
@@ -227,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-critic"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-evofabric",
  "arkavo-llm",
@@ -249,20 +249,21 @@ dependencies = [
 
 [[package]]
 name = "arkavo-crypto"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "base64",
  "bs58",
  "ed25519-dalek",
  "p256",
  "rand 0.8.6",
+ "rustls",
  "serde",
  "thiserror 2.0.18",
 ]
 
 [[package]]
 name = "arkavo-dataflow"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -295,9 +296,10 @@ dependencies = [
 
 [[package]]
 name = "arkavo-deepseek"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
+ "arkavo-tls",
  "async-trait",
  "bytes",
  "futures",
@@ -313,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-events"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "chrono",
  "serde",
@@ -325,9 +327,10 @@ dependencies = [
 
 [[package]]
 name = "arkavo-evofabric"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-crypto",
+ "arkavo-tls",
  "chrono",
  "hex",
  "prettyplease",
@@ -359,8 +362,9 @@ dependencies = [
 
 [[package]]
 name = "arkavo-gemini"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
+ "arkavo-tls",
  "bytes",
  "dashmap",
  "futures",
@@ -378,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-git"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-process-env",
  "git2",
@@ -388,7 +392,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-gossip"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-crypto",
  "chrono",
@@ -405,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-hrm"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-budget",
  "arkavo-events",
@@ -426,9 +430,10 @@ dependencies = [
 
 [[package]]
 name = "arkavo-kimi"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
+ "arkavo-tls",
  "async-trait",
  "bytes",
  "futures",
@@ -444,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-llm"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
  "arkavo-deepseek",
@@ -454,6 +459,7 @@ dependencies = [
  "arkavo-memory",
  "arkavo-observability",
  "arkavo-process-env",
+ "arkavo-tls",
  "async-trait",
  "base64",
  "bytes",
@@ -462,6 +468,7 @@ dependencies = [
  "rand 0.8.6",
  "regex",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -474,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -487,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-code-search"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -508,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-tools"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-browser",
  "arkavo-git",
@@ -540,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-workspace"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -552,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-memory"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
  "arkavo-mcp",
@@ -571,7 +578,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-observability"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -590,11 +597,11 @@ dependencies = [
 
 [[package]]
 name = "arkavo-process-env"
-version = "0.107.1"
+version = "0.109.1"
 
 [[package]]
 name = "arkavo-protocol"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -610,6 +617,7 @@ dependencies = [
  "arkavo-observability",
  "arkavo-router",
  "arkavo-test-macros",
+ "arkavo-tls",
  "arkavo-validation",
  "async-trait",
  "axum",
@@ -645,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-router"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-budget",
  "arkavo-context",
@@ -656,6 +664,7 @@ dependencies = [
  "arkavo-mcp-tools",
  "arkavo-observability",
  "arkavo-swarmkit",
+ "arkavo-tls",
  "arkavo-torg-circuits",
  "async-trait",
  "chrono",
@@ -684,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-swarmkit"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-budget",
  "arkavo-process-env",
@@ -700,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tdf"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "async-trait",
  "base64",
@@ -718,9 +727,10 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tdf-iroh"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-tdf",
+ "arkavo-tls",
  "async-trait",
  "iroh",
  "iroh-base",
@@ -734,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-test-macros"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -742,8 +752,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "arkavo-tls"
+version = "0.109.1"
+dependencies = [
+ "reqwest 0.12.28",
+ "rustls",
+ "thiserror 2.0.18",
+ "tracing",
+ "webpki-roots 0.26.11",
+]
+
+[[package]]
 name = "arkavo-torg-circuits"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "parking_lot",
  "torg-core",
@@ -752,9 +773,10 @@ dependencies = [
 
 [[package]]
 name = "arkavo-validation"
-version = "0.107.1"
+version = "0.109.1"
 dependencies = [
  "arkavo-arp",
+ "arkavo-tls",
  "ipnet",
  "reqwest 0.12.28",
  "serde_json",
@@ -962,7 +984,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cffb0e931875b666fc4fcb20fee52e9bbd1ef836fd9e9e04ec21555f9f85f7ef"
 dependencies = [
  "fastrand",
- "gloo-timers 0.3.0",
+ "gloo-timers",
  "tokio",
 ]
 
@@ -1657,6 +1679,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ececcb659e7ba858fb4f10388c250a7252eb0a27373f1a72b8748afdd248e587"
 dependencies = [
  "powerfmt",
+ "serde_core",
 ]
 
 [[package]]
@@ -1798,9 +1821,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der 0.8.2",
  "digest 0.11.3",
@@ -2236,10 +2259,6 @@ name = "futures-timer"
 version = "3.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f288b0a4f20f9a56b5d1da57e2227c661b7b16168e2f72365f57b63326e29b24"
-dependencies = [
- "gloo-timers 0.2.6",
- "send_wrapper 0.4.0",
-]
 
 [[package]]
 name = "futures-util"
@@ -2321,10 +2340,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
 dependencies = [
  "cfg-if",
- "js-sys",
  "libc",
  "wasi",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -2386,39 +2403,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0cc23270f6e1808e30a928bdc84dea0b9b4136a8bc82338574f23baf47bbd280"
 
 [[package]]
-name = "gloo-net"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c06f627b1a58ca3d42b45d6104bf1e1a03799df472df00988b6ba21accc10580"
-dependencies = [
- "futures-channel",
- "futures-core",
- "futures-sink",
- "gloo-utils",
- "http",
- "js-sys",
- "pin-project",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
-name = "gloo-timers"
-version = "0.2.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b995a66bb87bebce9a0f4a95aed01daca4872c050bfcb21653361c03bc35e5c"
-dependencies = [
- "futures-channel",
- "futures-core",
- "js-sys",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "gloo-timers"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2428,19 +2412,6 @@ dependencies = [
  "futures-core",
  "js-sys",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "gloo-utils"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b5555354113b18c547c1d3a98fbf7fb32a9ff4f6fa112ce823a21641a0ba3aa"
-dependencies = [
- "js-sys",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "web-sys",
 ]
 
 [[package]]
@@ -2766,7 +2737,6 @@ dependencies = [
  "http",
  "hyper",
  "hyper-util",
- "log",
  "rustls",
  "rustls-pki-types",
  "tokio",
@@ -3450,41 +3420,12 @@ version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fba77a59c4c644fd48732367624d1bcf6f409f9c9a286fbc71d2f1fc0b2ea16"
 dependencies = [
- "jsonrpsee-client-transport",
  "jsonrpsee-core",
- "jsonrpsee-http-client",
  "jsonrpsee-proc-macros",
  "jsonrpsee-server",
  "jsonrpsee-types",
- "jsonrpsee-wasm-client",
- "jsonrpsee-ws-client",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "jsonrpsee-client-transport"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2a320a3f1464e4094f780c4d48413acd786ce5627aaaecfac9e9c7431d13ae1"
-dependencies = [
- "base64",
- "futures-channel",
- "futures-util",
- "gloo-net",
- "http",
- "jsonrpsee-core",
- "pin-project",
- "rustls",
- "rustls-pki-types",
- "rustls-platform-verifier 0.5.3",
- "soketto",
- "thiserror 2.0.18",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tracing",
- "url",
 ]
 
 [[package]]
@@ -3512,30 +3453,6 @@ dependencies = [
  "tokio-stream",
  "tower",
  "tracing",
- "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "jsonrpsee-http-client"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6962d2bd295f75e97dd328891e58fce166894b974c1f7ce2e7597f02eeceb791"
-dependencies = [
- "base64",
- "http-body",
- "hyper",
- "hyper-rustls",
- "hyper-util",
- "jsonrpsee-core",
- "jsonrpsee-types",
- "rustls",
- "rustls-platform-verifier 0.5.3",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
- "tower",
- "url",
 ]
 
 [[package]]
@@ -3591,32 +3508,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jsonrpsee-wasm-client"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b67695cbcf4653f39f8f8738925547e0e23fd9fe315bccf951097b9f6a38781"
-dependencies = [
- "jsonrpsee-client-transport",
- "jsonrpsee-core",
- "jsonrpsee-types",
- "tower",
-]
-
-[[package]]
-name = "jsonrpsee-ws-client"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2da2694c9ff271a9d3ebfe520f6b36820e85133a51be77a3cb549fd615095261"
-dependencies = [
- "http",
- "jsonrpsee-client-transport",
- "jsonrpsee-core",
- "jsonrpsee-types",
- "tower",
- "url",
-]
-
-[[package]]
 name = "jsonschema"
 version = "0.45.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3637,8 +3528,6 @@ dependencies = [
  "referencing",
  "regex",
  "regex-syntax",
- "reqwest 0.13.2",
- "rustls",
  "serde",
  "serde_json",
  "unicode-general-category",
@@ -3986,7 +3875,7 @@ dependencies = [
  "futures-util",
  "js-sys",
  "pin-project",
- "send_wrapper 0.6.0",
+ "send_wrapper",
  "tokio",
  "tokio-util",
  "wasm-bindgen",
@@ -4571,28 +4460,27 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 
 [[package]]
 name = "opentdf"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de758d66a9d234bfc21e4298e5b9900d731bee247b6e97df9a02827329234ebf"
+version = "0.19.0"
+source = "git+https://github.com/arkavo-org/opentdf-rs?rev=6a54fb94acdf58f9559764c112c442528de9e5ee#6a54fb94acdf58f9559764c112c442528de9e5ee"
 dependencies = [
  "aes-gcm",
  "base64",
- "chrono",
  "opentdf-crypto",
  "opentdf-protocol",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
+ "time",
  "uuid",
+ "zeroize",
  "zip",
 ]
 
 [[package]]
 name = "opentdf-crypto"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59b03ee0b978011e5bac1e1782577bc3154365b1ee8e83b01486632670c3d092"
+version = "0.19.0"
+source = "git+https://github.com/arkavo-org/opentdf-rs?rev=6a54fb94acdf58f9559764c112c442528de9e5ee#6a54fb94acdf58f9559764c112c442528de9e5ee"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -4611,12 +4499,10 @@ dependencies = [
 
 [[package]]
 name = "opentdf-protocol"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "998f0d86e80a2c8f2cc0c82f096be87a70859022e0b71eee31a8f7a25b568d95"
+version = "0.19.0"
+source = "git+https://github.com/arkavo-org/opentdf-rs?rev=6a54fb94acdf58f9559764c112c442528de9e5ee#6a54fb94acdf58f9559764c112c442528de9e5ee"
 dependencies = [
  "base64",
- "chrono",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -5024,62 +4910,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quinn"
-version = "0.11.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9e20a958963c291dc322d98411f541009df2ced7b5a4f2bd52337638cfccf20"
-dependencies = [
- "bytes",
- "cfg_aliases",
- "pin-project-lite",
- "quinn-proto",
- "quinn-udp",
- "rustc-hash 2.1.3",
- "rustls",
- "socket2 0.6.5",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
- "web-time",
-]
-
-[[package]]
-name = "quinn-proto"
-version = "0.11.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
-dependencies = [
- "bytes",
- "getrandom 0.4.2",
- "lru-slab",
- "rand 0.10.1",
- "rand_pcg",
- "ring",
- "rustc-hash 2.1.3",
- "rustls",
- "rustls-pki-types",
- "slab",
- "thiserror 2.0.18",
- "tinyvec",
- "tracing",
- "web-time",
-]
-
-[[package]]
-name = "quinn-udp"
-version = "0.5.16"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016"
-dependencies = [
- "cfg_aliases",
- "libc",
- "once_cell",
- "socket2 0.6.5",
- "tracing",
- "windows-sys 0.52.0",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5354,7 +5184,6 @@ dependencies = [
  "mime",
  "percent-encoding",
  "pin-project-lite",
- "quinn",
  "rustls",
  "rustls-pki-types",
  "serde",
@@ -5383,10 +5212,8 @@ checksum = "ab3f43e3283ab1488b624b44b0e988d0acea0b3214e694730a055cb6b2efa801"
 dependencies = [
  "base64",
  "bytes",
- "futures-channel",
  "futures-core",
  "futures-util",
- "h2",
  "http",
  "http-body",
  "http-body-util",
@@ -5399,9 +5226,7 @@ dependencies = [
  "pin-project-lite",
  "rustls",
  "rustls-pki-types",
- "rustls-platform-verifier 0.6.2",
- "serde",
- "serde_json",
+ "rustls-platform-verifier",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
@@ -5522,7 +5347,6 @@ dependencies = [
  "aws-lc-rs",
  "log",
  "once_cell",
- "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -5553,27 +5377,6 @@ dependencies = [
 
 [[package]]
 name = "rustls-platform-verifier"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19787cda76408ec5404443dc8b31795c87cd8fec49762dc75fa727740d34acc1"
-dependencies = [
- "core-foundation 0.10.1",
- "core-foundation-sys",
- "jni 0.21.1",
- "log",
- "once_cell",
- "rustls",
- "rustls-native-certs",
- "rustls-platform-verifier-android",
- "rustls-webpki",
- "security-framework",
- "security-framework-sys",
- "webpki-root-certs 0.26.11",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "rustls-platform-verifier"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d99feebc72bae7ab76ba994bb5e121b8d83d910ca40b36e0921f53becc41784"
@@ -5589,7 +5392,7 @@ dependencies = [
  "rustls-webpki",
  "security-framework",
  "security-framework-sys",
- "webpki-root-certs 1.0.11",
+ "webpki-root-certs",
  "windows-sys 0.52.0",
 ]
 
@@ -5744,12 +5547,6 @@ dependencies = [
 
 [[package]]
 name = "send_wrapper"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f638d531eccd6e23b980caf34876660d38e265409d8e99b397ab71eb3612fad0"
-
-[[package]]
-name = "send_wrapper"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
@@ -5807,9 +5604,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.149"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83fc039473c5595ace860d8c4fafa220ff474b3fc6bfdb4293327f1a37e94d86"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -7387,15 +7184,6 @@ dependencies = [
 
 [[package]]
 name = "webpki-root-certs"
-version = "0.26.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75c7f0ef91146ebfb530314f5f1d24528d7f0767efbfd31dce919275413e393e"
-dependencies = [
- "webpki-root-certs 1.0.11",
-]
-
-[[package]]
-name = "webpki-root-certs"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e49d0e65abc00c142e8f9428da991da9f1a250c39be97459901eb12b9b49f62a"
@@ -8128,7 +7916,7 @@ dependencies = [
  "log",
  "pharos",
  "rustc_version",
- "send_wrapper 0.6.0",
+ "send_wrapper",
  "thiserror 2.0.18",
  "wasm-bindgen",
  "wasm-bindgen-futures",
