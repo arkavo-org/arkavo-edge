@@ -85,7 +85,7 @@ cargo test -p arkavo-cli --lib mock_provider::
   - `main` is protected with CI checks.
 - **Commits**:
   - **NO Conventional Commits** (e.g., avoid `feat:`, `fix:`).
-  - Bump semver in `Cargo.toml` on feature completion. Every PR, including each stack layer, bumps above the one below it: every merge to `main` is a release, and CI rejects a version that isn't higher than `main`'s.
+  - Bump semver in `Cargo.toml` on feature completion. Every PR that changes code, including each stack layer, bumps above the one below it: merging a new version to `main` releases it, and CI rejects code changes whose version isn't higher than `main`'s. PRs that change only docs, specs, `.github/` or the top-level `tests/` need no bump (`.github/scripts/files-needing-version-bump.sh`).
   - Commit `Cargo.lock` whenever `Cargo.toml` changes.
 - **PRs**:
   - **Short titles** (≤ 60 chars). One topic per PR — do not join unrelated changes with `+`, `&`, or `and`. Use the body for detail.
@@ -94,7 +94,7 @@ cargo test -p arkavo-cli --lib mock_provider::
   - **Incidental fixes ride along.** A flaky test, stale default or typo found mid-task becomes a layer of the current stack, not a new PR.
   - **Check the queue before opening.** Run `gh pr list` first. If an open PR touches the same crates, or the new work needs it, add a layer to that stack instead of opening beside it.
   - **Keep the ready queue short**: at most 3 ready-for-review PRs or stacks open at once. At the limit, merge, fix or close one before marking another ready. A ready PR that stops merging cleanly is fixed the same day or moved back to draft.
-  - **Rebasing a stack:** `gh stack rebase`, then re-bump each layer above the one below it when `main` has moved. Merge the stack whole with `gh stack merge`.
+  - **Rebasing a stack:** `gh stack rebase`, then re-bump each layer that changes code above the one below it when `main` has moved. Merge the stack whole with `gh stack merge`.
 - **Docs**: Technical docs in `docs/`. 
 
 ## Agent Configuration
