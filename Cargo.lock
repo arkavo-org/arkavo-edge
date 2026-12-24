@@ -598,6 +598,7 @@ dependencies = [
  "arkavo-router",
  "arkavo-swarmkit",
  "arkavo-swarmkit-runtime",
+ "arkavo-tdf",
  "arkavo-test-macros",
  "arkavo-tls",
  "arkavo-ui-generator",
@@ -2412,6 +2413,7 @@ dependencies = [
  "hkdf 0.12.4",
  "hmac 0.12.1",
  "opentdf",
+ "opentdf-crypto",
  "opentdf-kas",
  "reqwest 0.12.28",
  "schemars 0.8.22",
@@ -2423,6 +2425,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "wiremock",
  "zeroize",
 ]
 

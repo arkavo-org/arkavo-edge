@@ -48,6 +48,16 @@ pub struct EncryptionInformation {
     /// Encryption method and parameters
     pub method: EncryptionMethod,
 
+    /// Segment hashes and the root signature over them. A reader checks the
+    /// payload against these before it releases any plaintext, so a manifest
+    /// without them cannot be opened by a standard TDF reader.
+    #[serde(
+        rename = "integrityInformation",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub integrity_information: Option<IntegrityInformation>,
+
     /// Base64-encoded policy JSON
     pub policy: String,
 }
@@ -58,20 +68,74 @@ impl Default for EncryptionInformation {
             key_type: "split".to_string(),
             key_access: Vec::new(),
             method: EncryptionMethod::default(),
+            integrity_information: None,
             policy: String::new(),
         }
     }
 }
 
+/// Integrity data for the payload, as the TDF manifest carries it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IntegrityInformation {
+    /// Signature over the segment hashes, keyed by the payload key
+    pub root_signature: RootSignature,
+
+    /// Hash algorithm for segments (typically "GMAC")
+    pub segment_hash_alg: String,
+
+    /// One entry per encrypted segment
+    pub segments: Vec<Segment>,
+
+    /// Plaintext size of a segment that does not state its own
+    pub segment_size_default: u64,
+
+    /// Encrypted size of a segment that does not state its own
+    pub encrypted_segment_size_default: u64,
+}
+
+/// Root signature over the segment hashes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RootSignature {
+    /// Signature algorithm (typically "HS256")
+    pub alg: String,
+
+    /// Base64-encoded signature
+    pub sig: String,
+}
+
+/// One encrypted segment of the payload.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Segment {
+    /// Base64-encoded segment hash
+    pub hash: String,
+
+    /// Plaintext size in bytes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segment_size: Option<u64>,
+
+    /// Encrypted size in bytes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encrypted_segment_size: Option<u64>,
+}
+
 /// Key access object describing how to retrieve the decryption key.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct KeyAccessObject {
-    /// Access type (typically "wrapped")
+    /// Access type: "mlkem-wrapped" for a key wrapped to a KAS's ML-KEM
+    /// key, "wrapped" for the classical wraps older manifests carry
     #[serde(rename = "type")]
     pub access_type: String,
 
     /// KAS URL for key retrieval
     pub url: String,
+
+    /// Id of the KAS key the payload key is wrapped to. A KAS finds its
+    /// ML-KEM key by this id alone and refuses an "mlkem-wrapped" object
+    /// without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kid: Option<String>,
 
     /// Protocol (typically "kas")
     pub protocol: String,
@@ -97,6 +161,7 @@ impl KeyAccessObject {
         Self {
             access_type: "wrapped".to_string(),
             url: kas_url.to_string(),
+            kid: None,
             protocol: "kas".to_string(),
             wrapped_key: wrapped_key.to_string(),
             policy_binding,
@@ -289,6 +354,7 @@ mod tests {
                 key_access: vec![KeyAccessObject {
                     access_type: "wrapped".to_string(),
                     url: "https://kas.example.com".to_string(),
+                    kid: None,
                     protocol: "kas".to_string(),
                     wrapped_key: "base64_wrapped_key".to_string(),
                     policy_binding: PolicyBinding {
@@ -302,6 +368,7 @@ mod tests {
                     iv: "base64_iv".to_string(),
                     is_streamable: true,
                 },
+                integrity_information: None,
                 policy: "base64_policy".to_string(),
             },
             payload: InlinePayload {

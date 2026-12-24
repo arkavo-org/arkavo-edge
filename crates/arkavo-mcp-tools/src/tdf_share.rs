@@ -58,7 +58,7 @@ impl TdfShareTool {
                         "kas_url": {
                             "type": "string",
                             "description": "KAS URL for key wrapping",
-                            "default": "https://100.arkavo.net"
+                            "default": crate::tdf::DEFAULT_KAS_URL
                         }
                     },
                     "required": ["input_path"]
@@ -100,7 +100,9 @@ impl Tool for TdfShareTool {
             .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
             .unwrap_or_else(|| vec!["internal"]);
 
-        let kas_url = args["kas_url"].as_str().unwrap_or("https://100.arkavo.net");
+        let kas_url = args["kas_url"]
+            .as_str()
+            .unwrap_or(crate::tdf::DEFAULT_KAS_URL);
 
         // Read input file
         let plaintext = tokio::fs::read(input_path)
@@ -338,9 +340,12 @@ mod tests {
         let node = IrohNode::memory().await.unwrap();
         let share_tool = TdfShareTool::new(Some(node.clone()));
 
+        let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+        let kas_server = kas.serve().await;
         let share_result = share_tool
             .execute(json!({
-                "input_path": input_path.to_str().unwrap()
+                "input_path": input_path.to_str().unwrap(),
+                "kas_url": kas_server.uri()
             }))
             .await
             .unwrap();
@@ -373,6 +378,11 @@ mod tests {
         let saved = tokio::fs::read_to_string(&output_path).await.unwrap();
         let manifest: TdfManifest = serde_json::from_str(&saved).unwrap();
         assert_eq!(manifest.version, "3.0.0");
+        assert_eq!(
+            kas.open(&manifest).unwrap(),
+            b"Top secret agent data",
+            "what was shared opens with the KAS key"
+        );
 
         node.stop().await.unwrap();
     }

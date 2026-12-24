@@ -30,7 +30,7 @@ arkavo-test-macros = { path = "../arkavo-test-macros" }
 arkavo-tls = { path = "../arkavo-tls", features = ["fallback-aws-lc-rs"] }
 tokio = { workspace = true, features = ["full", "test-util"] }
 futures = { workspace = true }
-arkavo-tdf = { path = "../arkavo-tdf", features = ["testing", "opentdf"] }
+arkavo-tdf = { path = "../arkavo-tdf", features = ["testing", "opentdf", "testing-kas"] }
 
 [features]
 default = []

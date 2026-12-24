@@ -497,15 +497,13 @@ provenance:
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("kit.swarmkit.tdf");
         let manifest = parse_yaml(KIT).unwrap();
-        let svc = OpenTdfService::default();
+        // The test holds the KAS key, so the wrap contacts no KAS.
+        let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+        let svc = OpenTdfService::with_kas_key("https://kas.example.com", kas.wrap_key());
         let policy = swarmkit_orchestrator_policy(None, None).unwrap();
-        // wrap_manifest_to_path requires a working OpenTdfService; if it
-        // can't reach the default KAS the wrap itself fails — in that
-        // case skip rather than masking real test failures.
-        let Ok(()) = wrap_manifest_to_path(&manifest, &svc, &policy, &path).await else {
-            eprintln!("wrap_manifest_to_path failed (no KAS); skipping dispatch test");
-            return;
-        };
+        wrap_manifest_to_path(&manifest, &svc, &policy, &path)
+            .await
+            .expect("a wrap to a held KAS key succeeds");
         // Now dispatch path: file exists with .tdf extension, should be
         // recognised. The unwrap will likely fail (no KAS in test env),
         // but the error must be TdfUnwrap, not a generic Read/Parse.

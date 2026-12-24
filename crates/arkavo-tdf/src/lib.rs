@@ -35,10 +35,14 @@ mod error;
 mod policy;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+#[cfg(all(feature = "opentdf", any(test, feature = "testing-kas")))]
+pub mod testing_kas;
 mod traits;
 mod types;
 
 // Real opentdf-rs integration (optional)
+#[cfg(feature = "opentdf")]
+mod kas_wrap_key;
 #[cfg(feature = "opentdf")]
 pub mod opentdf_impl;
 
@@ -60,11 +64,13 @@ pub use error::{TdfError, TransportError};
 pub use policy::{PolicyBuilder, arkavo_attrs};
 pub use traits::{BlobTransport, KasClient, TdfDecryptor, TdfEncryptor, TdfService};
 pub use types::{
-    Attribute, EncryptionInformation, EncryptionMethod, InlinePayload, KeyAccessObject, Policy,
-    PolicyBinding, TdfManifest,
+    Attribute, EncryptionInformation, EncryptionMethod, InlinePayload, IntegrityInformation,
+    KeyAccessObject, Policy, PolicyBinding, RootSignature, Segment, TdfManifest,
 };
 
 // Re-export opentdf implementation when feature is enabled
+#[cfg(feature = "opentdf")]
+pub use kas_wrap_key::KasWrapKey;
 #[cfg(feature = "opentdf")]
 pub use opentdf_impl::{OpenTdfConfig, OpenTdfService};
 

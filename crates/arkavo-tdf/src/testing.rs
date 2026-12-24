@@ -58,6 +58,7 @@ impl MockTdfService {
                 key_access: vec![KeyAccessObject {
                     access_type: "wrapped".to_string(),
                     url: self.kas_url.clone(),
+                    kid: None,
                     protocol: "kas".to_string(),
                     wrapped_key: BASE64.encode([self.key]),
                     policy_binding: PolicyBinding {
@@ -71,6 +72,7 @@ impl MockTdfService {
                     iv: "mock_iv".to_string(),
                     is_streamable: true,
                 },
+                integrity_information: None,
                 policy: policy_b64,
             },
             payload: InlinePayload {

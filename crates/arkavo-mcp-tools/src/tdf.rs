@@ -8,6 +8,9 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+/// The KAS a seal is addressed to when the caller names none.
+pub(crate) const DEFAULT_KAS_URL: &str = "https://platform.arkavo.net";
+
 /// MCP tool for encrypting data using TDF format.
 pub struct TdfEncryptTool {
     schema: ToolSchema,
@@ -52,8 +55,8 @@ impl TdfEncryptTool {
                         },
                         "kas_url": {
                             "type": "string",
-                            "description": "KAS URL for key wrapping",
-                            "default": "https://100.arkavo.net"
+                            "description": "KAS URL; the key is wrapped to its ML-KEM-1024 key",
+                            "default": DEFAULT_KAS_URL
                         }
                     },
                     "required": ["input_path"]
@@ -89,7 +92,7 @@ impl Tool for TdfEncryptTool {
             .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
             .unwrap_or_else(|| vec!["internal"]);
 
-        let kas_url = args["kas_url"].as_str().unwrap_or("https://100.arkavo.net");
+        let kas_url = args["kas_url"].as_str().unwrap_or(DEFAULT_KAS_URL);
 
         let output_path = args["output_path"]
             .as_str()
@@ -564,18 +567,26 @@ mod tests {
             .await
             .unwrap();
 
-        // Encrypt
+        // Encrypt, against a KAS the test holds the key of
+        let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+        let kas_server = kas.serve().await;
         let encrypt_tool = TdfEncryptTool::with_root(temp_dir.path());
         let result = encrypt_tool
             .execute(json!({
                 "input_path": input_path.to_str().unwrap(),
-                "output_path": output_path.to_str().unwrap()
+                "output_path": output_path.to_str().unwrap(),
+                "kas_url": kas_server.uri()
             }))
             .await
             .unwrap();
 
         assert!(result["success"].as_bool().unwrap());
         assert!(result["payload_size"].as_u64().unwrap() > 0);
+
+        // What was written opens with the KAS key.
+        let written: TdfManifest =
+            serde_json::from_slice(&std::fs::read(&output_path).unwrap()).unwrap();
+        assert_eq!(kas.open(&written).unwrap(), b"Hello, TDF MCP!");
 
         // Info
         let info_tool = TdfInfoTool::with_root(temp_dir.path());
@@ -657,8 +668,11 @@ mod tests {
             assert!(!ws.path().join(target).exists(), "{target}");
         }
         // A default output next to the input is still fine.
+        let kas_server = arkavo_tdf::testing_kas::TestKasKey::generate()
+            .serve()
+            .await;
         let ok = tool
-            .execute(json!({ "input_path": "in.txt" }))
+            .execute(json!({ "input_path": "in.txt", "kas_url": kas_server.uri() }))
             .await
             .unwrap();
         assert!(ok["success"].as_bool().unwrap());

@@ -11,7 +11,7 @@ description = "SwarmFlight runtime — per-role ARP runtime provisioning and Dec
 [features]
 default = []
 # Wrap/unwrap SwarmKit manifests through the OpenTDF envelope. Pulls in
-# opentdf-rs via arkavo-tdf for AES-256-GCM + RSA-OAEP key wrap. Also
+# opentdf-rs via arkavo-tdf for AES-256-GCM + ML-KEM-1024 key wrap. Also
 # pulls in arkavo-agent-auth so role policies can bind to the running
 # agent's StoredToken DID (spec §6.3 dissemination list). Keep disabled
 # for headless / in-process flight orchestration.
