@@ -273,6 +273,7 @@ async fn a_verified_pack_provisions_a_gate_that_catches_its_own_corpus() {
                 kas_url: "https://kas.example".into(),
                 kid: None,
                 wrapped_key: "AA==".into(),
+                wrap: arkavo_gguf_tdf::KeyWrap::Wrapped,
             })
         }
     }

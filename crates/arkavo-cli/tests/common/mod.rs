@@ -150,6 +150,7 @@ pub fn sealed_pack_with_semantic_index(
                 kas_url: "https://kas.example".into(),
                 kid: None,
                 wrapped_key: "AA==".into(),
+                wrap: arkavo_gguf_tdf::KeyWrap::Wrapped,
             })
         }
     }

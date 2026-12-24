@@ -60,6 +60,7 @@ impl PayloadKeyWrapper for LocalCustodyWrapper {
             // that file is the custody boundary. A base64 copy of the same
             // bytes here would just be a second place the secret lives.
             wrapped_key: String::new(),
+            wrap: arkavo_gguf_tdf::KeyWrap::Wrapped,
         })
     }
 }

@@ -182,3 +182,18 @@ scenarios:
       - OpenTdfService output carries the spec binding but cannot be rewrapped by any KAS (TDF-002)
     refs: [crates/arkavo-tdf/src/opentdf_impl.rs, crates/arkavo-gguf-tdf/src/writer.rs]
     changed: "2026-10-09"
+
+  - id: TDF-012
+    name: A model is sealed to the KAS's ML-KEM-1024 key
+    criticality: critical
+    given:
+      - arkavo model protect wraps a GGUF for a KAS
+    when: The payload key is wrapped and the archive is later loaded
+    then:
+      - 'The KAS public key is requested with {"algorithm":"mlkem:1024"} and only an ML-KEM-1024 key is taken back'
+      - A KAS that answers with a key of another kind, a smaller ML-KEM parameter set, no key, or a key with no id wraps nothing; no archive is written and the source is not deleted
+      - The key access object has type mlkem-wrapped, the kid the KAS reported, and no ephemeral key
+      - The GGUF-TDF writer refuses an mlkem-wrapped key that names no KAS key
+      - Loading asks the KAS to rewrap with an ML-KEM-1024 session key, so the payload key does not travel under a classical key
+      - Archives whose key access object has type wrapped still load, with the RSA-2048 session key they always used
+    refs: [crates/arkavo-cli/src/commands/model_protect.rs, crates/arkavo-gguf-tdf/src/key.rs, crates/arkavo-gguf-tdf/src/writer.rs, crates/arkavo-router/src/provider_protected.rs]

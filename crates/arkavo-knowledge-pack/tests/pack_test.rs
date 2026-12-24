@@ -33,6 +33,7 @@ impl PayloadKeyWrapper for CapturingWrapper {
             kas_url: "https://kas.example".to_string(),
             kid: None,
             wrapped_key: "AA==".to_string(),
+            wrap: arkavo_gguf_tdf::KeyWrap::Wrapped,
         })
     }
 }

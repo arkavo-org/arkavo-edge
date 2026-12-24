@@ -53,6 +53,7 @@ impl PayloadKeyWrapper for MockKas {
             kas_url: "https://kas.example.invalid".to_string(),
             kid: Some("kas-key-1".to_string()),
             wrapped_key: base64::engine::general_purpose::STANDARD.encode(payload_key),
+            wrap: arkavo_gguf_tdf::KeyWrap::Wrapped,
         })
     }
 }

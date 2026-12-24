@@ -257,6 +257,17 @@ fn build_manifest(
         .key_access
         .first_mut()
         .ok_or_else(|| GgufTdfError::BadIndex("manifest has no keyAccess entry".to_string()))?;
+    if wrapped.wrap == crate::key::KeyWrap::MlKem1024
+        && wrapped
+            .kid
+            .as_deref()
+            .is_none_or(|kid| kid.trim().is_empty())
+    {
+        return Err(GgufTdfError::BadIndex(
+            "an mlkem-wrapped key must name the KAS key it was wrapped to".to_string(),
+        ));
+    }
+    key_access.access_type = wrapped.wrap.access_type().to_string();
     key_access.wrapped_key.clone_from(&wrapped.wrapped_key);
     key_access.kid.clone_from(&wrapped.kid);
     key_access
@@ -318,6 +329,7 @@ mod tests {
                 kas_url: "https://kas.example.invalid".to_string(),
                 kid: Some("kas-key-1".to_string()),
                 wrapped_key: String::new(),
+                wrap: crate::key::KeyWrap::Wrapped,
             })
         }
     }

@@ -43,7 +43,7 @@ enum ModelSubcommand {
         #[arg(long)]
         output: Option<PathBuf>,
 
-        /// KAS base URL to wrap the payload key to
+        /// KAS base URL; the payload key is wrapped to its ML-KEM-1024 key
         #[arg(long)]
         kas_url: Option<String>,
 
