@@ -192,7 +192,8 @@ impl GitBackend for Git2Backend {
 
         for branch in repo.branches(Some(git2::BranchType::Local))? {
             let (branch, _) = branch?;
-            if let Some(name) = branch.name()? {
+            // A branch whose name is not UTF-8 is left out of the list, not an error.
+            if let Ok(name) = std::str::from_utf8(branch.name_bytes()?) {
                 branches.push((name.to_string(), name == current_branch));
             }
         }

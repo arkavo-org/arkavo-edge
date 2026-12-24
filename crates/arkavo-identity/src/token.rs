@@ -26,12 +26,18 @@ pub async fn exchange_code(
     .await
 }
 
+/// Trade a refresh token for new tokens.
+///
+/// A refusal that says the refresh token itself is finished comes back as
+/// [`IdentityError::RefreshRejected`]. Anything else, a server error or a
+/// rate limit among them, is [`IdentityError::Token`]: the refresh token may
+/// still be good, and the caller must keep it.
 pub async fn refresh(
     http: &reqwest::Client,
     token_endpoint: &str,
     refresh_token: &str,
 ) -> Result<StoredTokens, IdentityError> {
-    request_tokens(
+    let (status, text) = post_form(
         http,
         token_endpoint,
         &[
@@ -40,7 +46,24 @@ pub async fn refresh(
             ("client_id", CLIENT_ID),
         ],
     )
-    .await
+    .await?;
+    if status.is_success() {
+        parse_stored_tokens(&text)
+    } else if names_a_finished_grant(status, &text) {
+        Err(IdentityError::RefreshRejected(text))
+    } else {
+        Err(IdentityError::Token(text))
+    }
+}
+
+/// Whether a token endpoint's refusal is OAuth's `invalid_grant` (RFC 6749
+/// section 5.2): the grant presented is invalid, expired or revoked.
+fn names_a_finished_grant(status: reqwest::StatusCode, body: &str) -> bool {
+    status.is_client_error()
+        && serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|v| v.get("error")?.as_str().map(|e| e == "invalid_grant"))
+            .unwrap_or(false)
 }
 
 async fn request_tokens(
@@ -48,6 +71,18 @@ async fn request_tokens(
     token_endpoint: &str,
     form: &[(&str, &str)],
 ) -> Result<StoredTokens, IdentityError> {
+    let (status, text) = post_form(http, token_endpoint, form).await?;
+    if !status.is_success() {
+        return Err(IdentityError::Token(text));
+    }
+    parse_stored_tokens(&text)
+}
+
+async fn post_form(
+    http: &reqwest::Client,
+    token_endpoint: &str,
+    form: &[(&str, &str)],
+) -> Result<(reqwest::StatusCode, String), IdentityError> {
     let response = http
         .post(token_endpoint)
         .form(form)
@@ -59,10 +94,7 @@ async fn request_tokens(
         .text()
         .await
         .map_err(|e| IdentityError::Transport(e.to_string()))?;
-    if !status.is_success() {
-        return Err(IdentityError::Token(text));
-    }
-    parse_stored_tokens(&text)
+    Ok((status, text))
 }
 
 fn parse_stored_tokens(text: &str) -> Result<StoredTokens, IdentityError> {
@@ -85,10 +117,15 @@ fn parse_stored_tokens(text: &str) -> Result<StoredTokens, IdentityError> {
                 .or_else(|| v.as_u64().and_then(|n| i64::try_from(n).ok()))
         })
         .unwrap_or(0);
+    let scope = value
+        .get("scope")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
     Ok(StoredTokens {
         access_token,
         refresh_token,
         expires_at: unix_now().saturating_add(expires_in),
+        scope,
     })
 }
 
@@ -286,6 +323,39 @@ mod tests {
         assert_eq!(tokens.access_token, "atk2");
         assert_eq!(tokens.refresh_token.as_deref(), Some("r2"));
         handle.abort();
+    }
+
+    /// Regression: every refused refresh read as a dead refresh token. Only
+    /// `invalid_grant` says that; a server fault, a rate limit or another
+    /// OAuth error leaves the token as good as it was.
+    #[spec("IDS-016")]
+    #[tokio::test]
+    async fn only_invalid_grant_says_the_refresh_token_is_finished() {
+        let http = http_client();
+        for (status, body, finished) in [
+            (400, r#"{"error":"invalid_grant"}"#, true),
+            (
+                401,
+                r#"{"error":"invalid_grant","error_description":"revoked"}"#,
+                true,
+            ),
+            (400, r#"{"error":"invalid_request"}"#, false),
+            (400, "invalid_grant", false),
+            (429, r#"{"error":"slow_down"}"#, false),
+            (500, r#"{"error":"invalid_grant"}"#, false),
+            (503, "", false),
+        ] {
+            let (addr, _form_rx, handle) = serve_token(status, body).await;
+            let err = refresh(&http, &format!("http://{addr}/oauth/token"), "r1")
+                .await
+                .expect_err("a refused refresh must fail");
+            match (&err, finished) {
+                (IdentityError::RefreshRejected(text), true)
+                | (IdentityError::Token(text), false) => assert_eq!(text, body),
+                _ => panic!("status {status} body {body:?}: got {err:?}"),
+            }
+            handle.abort();
+        }
     }
 
     #[spec("IDS-012")]

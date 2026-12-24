@@ -37,15 +37,27 @@ async fn failure(
     let status = response.status();
     let body = response.text().await.unwrap_or_default();
     if status == reqwest::StatusCode::FORBIDDEN {
-        return AgentAuthError::Refused(body);
+        return refusal(body);
     }
     step(format!("Server returned status {status}: {body}"))
 }
 
+/// The one refusal the agent can lift by itself: an owner's claim that
+/// waits for this key. The body is pinned by contract v3.
+const OWNER_NOT_CONFIRMED: &str = "Forbidden: agent has not confirmed its owner";
+
+fn refusal(body: String) -> AgentAuthError {
+    if body == OWNER_NOT_CONFIRMED {
+        AgentAuthError::OwnerNotConfirmed
+    } else {
+        AgentAuthError::Refused(body)
+    }
+}
+
 /// Client for agent authentication with the authnz-rs API.
 pub struct AgentAuthClient {
-    config: AgentAuthConfig,
-    http_client: reqwest::Client,
+    pub(crate) config: AgentAuthConfig,
+    pub(crate) http_client: reqwest::Client,
 }
 
 impl AgentAuthClient {
@@ -143,7 +155,11 @@ impl AgentAuthClient {
                     return Ok(token);
                 }
                 // Identity has decided; asking again gets the same answer.
-                Err(e @ (AgentAuthError::NotAuthorized | AgentAuthError::Refused(_))) => {
+                Err(
+                    e @ (AgentAuthError::NotAuthorized
+                    | AgentAuthError::Refused(_)
+                    | AgentAuthError::OwnerNotConfirmed),
+                ) => {
                     tracing::info!(event = "auth_decision", action = "deny", subject = %did, reason = %e, "Agent not authorized");
                     return Err(e);
                 }

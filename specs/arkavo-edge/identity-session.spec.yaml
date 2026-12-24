@@ -10,7 +10,8 @@ invariants:
   - A callback is accepted only when its state query parameter equals the session's PKCE state; everything else gets HTTP 400 and the listener keeps waiting
   - Tokens persist as JSON at <data dir>/arkavo/identity_token (macOS) written atomically via a sibling .tmp file with unix mode 0o600
   - Access tokens are CWTs; the CLI extracts sub (claim key 2) without verifying the signature and never logs the token
-  - Freshness is judged with a 60-second clock skew (now + 60 < expires_at); a dead refresh token deletes the token file, a transport blip does not
+  - Freshness is judged with a 60-second clock skew (now + 60 < expires_at); only a refresh identity refuses as invalid_grant deletes the token file, a transport blip or any other refusal does not
+  - Reading the token file, refreshing and writing the result back happen under one cross-process lock, so a refresh token is presented once
   - The pairing code is base32 of the first 5 bytes of SHA-256(state), formatted XXXX-XXXX, and matches the code shown by Arkavo Creator (Creator spec CRE-102)
 
 scenarios:
@@ -25,7 +26,7 @@ scenarios:
       - IdentitySession::new().login() runs bearer(Prompt::Interactive) and extracts sub from the access CWT
       - On success stdout prints "logged in as {sub}"
       - Any IdentityError propagates as the command's error result
-    refs: [crates/arkavo-cli/src/lib.rs:69-86,crates/arkavo-cli/src/commands/login.rs:7-12,crates/arkavo-identity/src/session.rs:173-176]
+    refs: [crates/arkavo-cli/src/lib.rs:69-86,crates/arkavo-cli/src/commands/login.rs:7-12,crates/arkavo-identity/src/session.rs:183-186]
     wip: true
 
   - id: IDS-002
@@ -39,7 +40,7 @@ scenarios:
       - store::delete removes the identity_token file; a missing file is not an error
       - The IdP is never contacted; logout is purely local
       - Nothing is printed on success
-    refs: [crates/arkavo-cli/src/commands/login.rs:14-18,crates/arkavo-identity/src/session.rs:178-184,crates/arkavo-identity/src/store.rs:91-97]
+    refs: [crates/arkavo-cli/src/commands/login.rs:14-18,crates/arkavo-identity/src/session.rs:188-195,crates/arkavo-identity/src/store.rs:163-169]
     wip: true
 
   - id: IDS-003
@@ -53,7 +54,7 @@ scenarios:
       - idp.authorization_endpoint and idp.token_endpoint are both required; a missing idp or endpoint field yields IdentityError::Transport with a descriptive message
       - The reqwest client uses rustls, a 30-second timeout, and redirect policy none
       - Fetch/parse failures map to IdentityError::Transport
-    refs: [crates/arkavo-identity/src/discovery.rs:4-36,crates/arkavo-identity/src/session.rs:83-99,269-274]
+    refs: [crates/arkavo-identity/src/discovery.rs:4-36,crates/arkavo-identity/src/session.rs:82-96,317-322]
 
   - id: IDS-004
     name: Pin discovered endpoints to the identity host over https
@@ -85,12 +86,12 @@ scenarios:
     criticality: high
     given:
       - A generated Pkce with state
-    when: interactive_login prints the pairing code
+    when: The Creator ceremony prints the pairing code
     then:
       - 'stdout shows "Pairing code: XXXX-XXXX" where the 8 characters are RFC 4648 base32 (alphabet A-Z2-7, no padding) of the first 5 bytes of SHA-256(state)'
       - 'The derivation vector holds: pairing_code("test-state") == "DFRA-BZGI"'
       - The code is printed before the Creator launch so the user can compare it with the consent sheet (Creator spec CRE-102/CRE-157 own the display side)
-    refs: [crates/arkavo-identity/src/pkce.rs:31-35,44-58,crates/arkavo-identity/src/session.rs:237-240]
+    refs: [crates/arkavo-identity/src/pkce.rs:31-35,44-58,crates/arkavo-identity/src/session.rs:250-253]
 
   - id: IDS-007
     name: Build the authorize URL with exact query parameters
@@ -102,7 +103,7 @@ scenarios:
       - Query carries response_type=code, client_id=arkavo-edge, redirect_uri, scope="openid offline_access" (space encoded %20, never form-urlencoded "+"), code_challenge, code_challenge_method=S256, and state
       - Percent-encoding leaves only [A-Za-z0-9-._~] unescaped
       - An authorization_endpoint already containing "?" gets the query appended with "&", otherwise with "?"
-    refs: [crates/arkavo-identity/src/broker.rs:9-46]
+    refs: [crates/arkavo-identity/src/broker.rs:11-53]
 
   - id: IDS-008
     name: Hand off to Arkavo Creator via the arkavocreator URL scheme
@@ -116,7 +117,7 @@ scenarios:
       - A failed open maps to IdentityError::LoginRequired("install Arkavo Creator and run 'arkavo login'")
       - Off macOS the launch always fails with IdentityError::Unsupported
       - The CLI never GETs the authorize endpoint itself; Creator performs that request (Creator spec CRE-156 owns the approve/deny network behavior)
-    refs: [crates/arkavo-identity/src/broker.rs:48-75,crates/arkavo-identity/src/session.rs:61-70,crates/arkavo-identity/tests/bearer_flow.rs:108-112]
+    refs: [crates/arkavo-identity/src/broker.rs:55-82,crates/arkavo-identity/src/session.rs:61-70,crates/arkavo-identity/tests/bearer_flow.rs:108-112]
     wip: true
 
   - id: IDS-009
@@ -159,7 +160,7 @@ scenarios:
     then:
       - wait_for_callback returns IdentityError::TimedOut
       - Display text is "timed out waiting for Arkavo Creator"
-    refs: [crates/arkavo-identity/src/loopback.rs:9,37-46,crates/arkavo-identity/src/session.rs:244-249]
+    refs: [crates/arkavo-identity/src/loopback.rs:9,37-46,crates/arkavo-identity/src/session.rs:257-262]
 
   - id: IDS-012
     name: Exchange code and refresh tokens as a public client
@@ -173,7 +174,7 @@ scenarios:
       - A non-2xx response yields IdentityError::Token containing the raw response body
       - A 2xx response without a non-empty access_token yields IdentityError::Token("missing access_token")
       - expires_at is wall-clock now plus expires_in (missing/invalid expires_in counts as 0); this computation does not use the session's injected Clock
-    refs: [crates/arkavo-identity/src/token.rs:6-100]
+    refs: [crates/arkavo-identity/src/token.rs:6-105]
 
   - id: IDS-013
     name: Interactive login orchestrates the full ceremony
@@ -184,10 +185,11 @@ scenarios:
     then:
       - Order is discover → loopback bind → Pkce::generate → print pairing code → authorize_url → creator_url → launcher.launch (awaited) → wait_for_callback → token exchange → store::save → cache
       - The launcher future is awaited before wait_for_callback begins, so the Launcher must not block on its own callback GET
-      - Callback::Error maps to IdentityError::AccessDenied regardless of the error value (e.g. error=access_denied from a user denial)
+      - Callback::Error with error=access_denied (the person declined, or Creator could not complete the sign-in) maps to IdentityError::AccessDenied
+      - 'Any other error on the redirect is the identity server answering (e.g. invalid_scope) and maps to IdentityError::Token("identity server refused the sign-in: <error>")'
       - On success the tokens are saved to the token file and the access token is cached
       - Any failure before the callback leaves no token file behind
-    refs: [crates/arkavo-identity/src/session.rs:231-266,crates/arkavo-identity/tests/bearer_flow.rs:1-7,92-157]
+    refs: [crates/arkavo-identity/src/session.rs:244-293,crates/arkavo-identity/tests/bearer_flow.rs:1-7,92-157,crates/arkavo-identity/tests/step_up.rs:200-235]
 
   - id: IDS-014
     name: Store tokens atomically at mode 0o600 under the platform data dir
@@ -201,7 +203,7 @@ scenarios:
       - save creates parent directories, writes to a sibling "<path>.tmp" with create_new and unix mode 0o600 (a stale leftover .tmp is removed first so it cannot keep a 0o644 mode), then renames over the destination (on Windows the destination is removed first)
       - A failed open, write, or rename removes the .tmp and never leaves the destination empty
       - 'load returns Ok(None) for a missing file and IdentityError::Store("parse token file: ...") for malformed JSON'
-    refs: [crates/arkavo-identity/src/store.rs:8-97]
+    refs: [crates/arkavo-identity/src/store.rs:8-100]
 
   - id: IDS-015
     name: bearer() resolves cache, store, refresh, then prompt-gated login
@@ -216,7 +218,7 @@ scenarios:
       - Prompt::Never with no usable token fails with IdentityError::LoginRequired("run 'arkavo login'") and never runs the launcher
       - Prompt::Interactive falls through to the interactive ceremony
       - The cache mutex tolerates poisoning (into_inner on a poisoned lock)
-    refs: [crates/arkavo-identity/src/session.rs:122-171,193-216]
+    refs: [crates/arkavo-identity/src/session.rs:118-181,204-227]
 
   - id: IDS-016
     name: Refresh rotates and persists tokens; failure class decides file fate
@@ -227,9 +229,10 @@ scenarios:
     then:
       - A successful refresh saves the new tokens; when the response omits refresh_token the previous refresh token is kept
       - The new access token is cached and force_refresh is cleared
-      - IdentityError::Token from the token endpoint (e.g. HTTP 400 invalid_grant) deletes the token file and clears the cache, then Prompt::Never surfaces LoginRequired
+      - A 4xx answer whose JSON error is invalid_grant is IdentityError::RefreshRejected; it deletes the token file and clears the cache, then Prompt::Never surfaces LoginRequired
+      - Any other refusal (a 5xx, a 429, another OAuth error, an unreadable body) is IdentityError::Token; it propagates unchanged, the token file is preserved, and no sign-in is started under either Prompt
       - IdentityError::Transport (connection drop, timeout) propagates unchanged and the token file is preserved
-    refs: [crates/arkavo-identity/src/session.rs:146-162,218-229]
+    refs: [crates/arkavo-identity/src/session.rs:147-168,229-240,crates/arkavo-identity/src/token.rs:35-67]
 
   - id: IDS-017
     name: Corrupt token file self-heals by deletion
@@ -240,7 +243,7 @@ scenarios:
     then:
       - The file is deleted, the cache is cleared, and the session proceeds as if logged out (refresh is skipped because no tokens remain)
       - Other store errors (e.g. read failures) propagate without deleting the file
-    refs: [crates/arkavo-identity/src/session.rs:129-137]
+    refs: [crates/arkavo-identity/src/session.rs:130-138]
 
   - id: IDS-018
     name: invalidate() forces a refresh while keeping the token file
@@ -252,7 +255,7 @@ scenarios:
       - force_refresh is set and the in-memory cache is cleared; the token file is deliberately left intact so the next bearer() refreshes (or logs in) instead of reloading the rejected access token
       - The next bearer() skips both the cache and the stored access token even when it still looks fresh
       - 'The router''s protected-model loader calls invalidate() and retries bearer() exactly once after a KAS 401; a second 401 fails with "GGUFTDF_KAS_DENIED: identity token rejected by KAS"'
-    refs: [crates/arkavo-identity/src/session.rs:186-191,crates/arkavo-router/src/provider_protected.rs:100-123,170-178]
+    refs: [crates/arkavo-identity/src/session.rs:197-202,crates/arkavo-router/src/provider_protected.rs:100-123,170-178]
 
   - id: IDS-019
     name: Extract sub from the access CWT without signature verification
@@ -266,19 +269,20 @@ scenarios:
       - The signature is not verified — the platform is the verifier (mirrors Creator spec CRE-103)
       - Any decode, structure, or missing-claim failure yields IdentityError::Token("access token has no sub")
       - The token is never logged
-    refs: [crates/arkavo-identity/src/cwt.rs:1-64,crates/arkavo-identity/src/session.rs:173-176]
+    refs: [crates/arkavo-identity/src/cwt.rs:1-64,crates/arkavo-identity/src/session.rs:183-186]
 
   - id: IDS-020
     name: IdentityError taxonomy maps to GGUFTDF_KAS_DENIED messages
     criticality: medium
     given:
-      - Any IdentityError variant (LoginRequired, AccessDenied, Unsupported, UntrustedIdentityEndpoint, Transport, Token, Store, TimedOut)
+      - Any IdentityError variant (LoginRequired, AccessDenied, Unsupported, UntrustedIdentityEndpoint, Transport, Token, RefreshRejected, Store, TimedOut)
     when: kas_denied_message() formats it for protected-model load failures
     then:
       - 'The output is "GGUFTDF_KAS_DENIED: <rest>"'
       - Unsupported maps to "login required; install Arkavo Creator and run 'arkavo login'"; LoginRequired to "login required; <reason>"; TimedOut to "login required; timed out waiting for Arkavo Creator"; AccessDenied to "access denied by user"
       - UntrustedIdentityEndpoint drops the offending host, reporting only "untrusted identity endpoint"
       - Transport, Token, and Store pass their message through verbatim
+      - RefreshRejected maps to "login required; run 'arkavo login'"
     refs: [crates/arkavo-identity/src/error.rs:9-43,crates/arkavo-router/src/provider_protected.rs:100-103]
 
   - id: IDS-021
@@ -290,4 +294,32 @@ scenarios:
     then:
       - Exactly one interactive ceremony runs (one Creator launch, one loopback bind)
       - The second call observes the first call's freshly cached access token and returns it without launching again
-    refs: [crates/arkavo-identity/src/session.rs:44-48,crates/arkavo-identity/src/session.rs:122-124,crates/arkavo-identity/tests/bearer_flow.rs:118-137]
+    refs: [crates/arkavo-identity/src/session.rs:44-48,crates/arkavo-identity/src/session.rs:118-120,crates/arkavo-identity/tests/bearer_flow.rs:118-137]
+
+  - id: IDS-022
+    name: Step-up for agents:delegate is a fresh ceremony whose token is never kept
+    criticality: critical
+    given:
+      - An owner command needs a token that can authorize agents (scope agents:delegate)
+      - The everyday session may or may not be stored
+    when: step_up(DELEGATE_SCOPE) runs
+    then:
+      - A new Creator ceremony asks for exactly "openid agents:delegate"; offline_access is not asked for, so no refresh token can renew the result
+      - The access token is returned to the caller and is neither written to the token file nor cached; a later bearer() still answers the everyday session
+      - A token response whose scope does not list agents:delegate is refused with IdentityError::Token("identity server did not grant agents:delegate")
+      - The ceremony shares the session's ceremony lock, so it never overlaps a login
+    refs: [crates/arkavo-identity/src/session.rs:295-314,crates/arkavo-identity/src/broker.rs:7-9,crates/arkavo-identity/tests/step_up.rs:159-198]
+
+  - id: IDS-023
+    name: The token file is locked across processes from read to write-back
+    criticality: critical
+    given:
+      - Two arkavo processes share one token file, and identity replaces the refresh token each time it is used
+    when: bearer() misses its in-memory cache, logout() runs, or a login stores its tokens
+    then:
+      - An exclusive lock on <token file>.lock (unix mode 0o600, never removed) is taken before the token file is read and held until the refreshed tokens are written or the file is deleted
+      - A process that waited for the lock reads the tokens the holder wrote and returns them without refreshing again, so one refresh token is presented once
+      - The lock is released before an interactive sign-in starts and taken again only to store its result
+      - A lock not obtained within 90 seconds fails with IdentityError::Store and leaves the token file as it was
+      - The lock is released when the process exits, however it exits
+    refs: [crates/arkavo-identity/src/store.rs, crates/arkavo-identity/src/session.rs]

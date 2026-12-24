@@ -8,6 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 mod advertise;
+mod authorize;
+mod confirm;
 mod enlist;
 mod gpu_residency;
 pub mod listen;
@@ -170,6 +172,15 @@ fn parse_args(args: &[String]) -> Result<Invocation, Box<dyn std::error::Error>>
 
 #[allow(clippy::disallowed_methods)]
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    // The owner's command takes its own arguments: `--market-requests` here
+    // is a grant, not a start-up option.
+    if args.first().map(String::as_str) == Some("authorize") {
+        return authorize::execute(&args[1..]);
+    }
+    // The other half of an authorization, given by the person at the agent.
+    if args.first().map(String::as_str) == Some("confirm") {
+        return confirm::execute(&args[1..]);
+    }
     match parse_args(args)? {
         Invocation::Help => {
             print_usage();
@@ -200,11 +211,17 @@ const USAGE: &str = r#"Arkavo Agent - Configure and run AI agents
 USAGE:
     arkavo agent [OPTIONS]
     arkavo agent init <name>
+    arkavo agent authorize --market-requests
+    arkavo agent confirm
     arkavo agent release
 
 SUBCOMMANDS:
     init <name>         [DEPRECATED] alias for 'arkavo kit init <name>'; writes .arkavo/<name>.swarmkit.yaml
     run                 Run an agent (alias for default behavior)
+    authorize           Let this machine's agent act for you; approved in Arkavo
+                        Creator (see `arkavo agent authorize --help`)
+    confirm             Agree to the account that asked to own this agent from
+                        another device (see `arkavo agent confirm --help`)
     release             Forget the orchestrator this agent takes roles from, and its role
     help                Print this help message
 
@@ -217,10 +234,13 @@ OPTIONS:
                         kit's port applies
     -n, --name <NAME>   Select a role by id from a multi-role kit (default: the first role)
     -v, --verbose       Show startup messages and status
-    --trust             Show the agent authorization QR code (DID:key) on startup
+    --trust             Show the agent authorization QR code (DID:key) on startup.
+                        After the owner approves on their device, run
+                        `arkavo agent confirm` here to agree to them
     --market-requests   Show that QR code asking the owner to also let this agent
                         ask the Arkavo market for purchases, which the owner
-                        then pays (see `arkavo market --help`)
+                        then pays. On a Mac with Arkavo Creator, use
+                        `arkavo agent authorize --market-requests` instead
     --orchestrator <DID>
                         Take kit roles only from this orchestrator's did:key
                         (the one `arkavo kit apply` prints); remembered
@@ -860,6 +880,13 @@ pub async fn start_agent_server(
         if let Err(e) = display_authorization_qr(&descriptor) {
             eprintln!("Warning: Failed to display QR code: {e}");
         }
+        // Scanning the code is the owner's half. Identity lets the agent act
+        // for them only once the agent's key has agreed, which a person at
+        // this machine approves.
+        println!(
+            "After the owner approves on their device, run `arkavo agent confirm` on this \
+             machine to agree to them."
+        );
         println!("{}", "=".repeat(60));
     }
 

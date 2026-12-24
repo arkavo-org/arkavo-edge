@@ -102,3 +102,32 @@ scenarios:
       - condition: Token storage corrupted
         expected: Deletes corrupted data, returns error
     changed: "2025-01-31"
+
+  - id: AAUTH-007
+    name: The agent's key agrees to its owner
+    criticality: critical
+    given:
+      - 'An agent keypair and an owner account id (a lower-case hyphenated UUID, without the "arkavo:" prefix of a token''s sub)'
+    when: authorize() or confirm() sends a proof, or claim() asks who claims the key
+    then:
+      - 'A proof is "<unix_ts>.<base64url-no-pad Ed25519 signature>" by the agent key'
+      - 'An agreement signs the UTF-8 bytes "arkavo-agent-owner\n<owner uuid>\n<agent did>\n<unix_ts>"; a claim question signs "arkavo-agent-claim\n<agent did>\n<unix_ts>", so neither stands for the other or for a challenge'
+      - An owner id of any other shape is refused when it is parsed or read from JSON, before anything is signed over it
+      - authorize() sends the delegation, the owner's Bearer token and the agreement in one request, and refuses a delegation that names another key without contacting identity
+      - Only an answer for this agent in state eligible is an authorization; a claim left waiting is not
+    refs: [crates/arkavo-agent-auth/src/proof.rs, crates/arkavo-agent-auth/src/ownership.rs]
+
+  - id: AAUTH-008
+    name: An owner's claim waits for the agent, and a person approves it
+    criticality: critical
+    given:
+      - An owner authorized the agent's key from another device, without the key's agreement
+    when: The agent mints a token, or a person runs arkavo agent confirm
+    then:
+      - 'A 403 with the body "Forbidden: agent has not confirmed its owner" is AgentAuthError::OwnerNotConfirmed; it is not retried and names arkavo agent confirm'
+      - claim() answers None for a 404, and a claim only when it is about this key and its owner is an account id
+      - arkavo agent confirm shows the claim's owner, labels and entitlements with control characters replaced, and agrees only after a typed yes on a terminal or when --owner names the account that claims the key
+      - Declining, a mismatched --owner, or no terminal sends nothing to identity's confirm endpoint
+      - confirm() treats a 404 as a claim that changed, and takes only an answer that names the approved owner and records the agreement as success
+      - The command is not an agent tool; nothing in the agent loop can agree to an owner
+    refs: [crates/arkavo-agent-auth/src/ownership.rs, crates/arkavo-agent-auth/src/client.rs, crates/arkavo-cli/src/commands/agent/confirm.rs]

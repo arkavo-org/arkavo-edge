@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-arp"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-browser"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-budget"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "arkavo-dataflow",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-context"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-llm",
  "async-trait",
@@ -227,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-critic"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-evofabric",
  "arkavo-llm",
@@ -249,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-crypto"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "base64",
  "bs58",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-dataflow"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-deepseek"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "arkavo-tls",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-events"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "chrono",
  "serde",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-evofabric"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-tls",
@@ -362,7 +362,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-gemini"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-tls",
  "bytes",
@@ -382,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-git"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-process-env",
  "git2",
@@ -392,7 +392,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-gossip"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-crypto",
  "chrono",
@@ -409,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-hrm"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-events",
@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-kimi"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "arkavo-tls",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-llm"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "arkavo-deepseek",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-code-search"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-tools"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-browser",
  "arkavo-git",
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-workspace"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-memory"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "arkavo-mcp",
@@ -578,7 +578,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-observability"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -597,11 +597,11 @@ dependencies = [
 
 [[package]]
 name = "arkavo-process-env"
-version = "0.109.1"
+version = "0.110.0"
 
 [[package]]
 name = "arkavo-protocol"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -653,7 +653,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-router"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-context",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-swarmkit"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-process-env",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tdf"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "async-trait",
  "base64",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tdf-iroh"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-tdf",
  "arkavo-tls",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-test-macros"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -753,7 +753,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tls"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "reqwest 0.12.28",
  "rustls",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-torg-circuits"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "parking_lot",
  "torg-core",
@@ -773,7 +773,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-validation"
-version = "0.109.1"
+version = "0.110.0"
 dependencies = [
  "arkavo-arp",
  "arkavo-tls",
@@ -1647,7 +1647,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccc2776f0c61eca1ca32528f85548abd1a4be8fb53d1b21c013e4f18da1e7090"
 dependencies = [
  "data-encoding",
- "syn 1.0.109",
+ "syn 2.0.114",
 ]
 
 [[package]]
@@ -1764,7 +1764,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1987,7 +1987,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2386,14 +2386,13 @@ dependencies = [
 
 [[package]]
 name = "git2"
-version = "0.21.0"
+version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddddbf932745a6be37109b6112d3ee09696106f848449069d3a57bba937ab82e"
+checksum = "c497be5cd0f0d090cea6eb2dfc4a241900a884379509ab78d7cca2a30f5b8150"
 dependencies = [
  "bitflags 2.13.2",
  "libc",
  "libgit2-sys",
- "log",
 ]
 
 [[package]]
@@ -3294,7 +3293,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3614,9 +3613,9 @@ dependencies = [
 
 [[package]]
 name = "libgit2-sys"
-version = "0.18.8+1.9.7"
+version = "0.19.0+2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f7c568b25d7489bc3fb2988ed69ab111d2944d2f5fec3d5c987fe545ea97b50"
+checksum = "0124c60fca92c1c21f68e342143c8f40e8731af94856c6bfde41ef0ee2de0750"
 dependencies = [
  "cc",
  "libc",
@@ -4207,7 +4206,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5335,7 +5334,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5393,7 +5392,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5526,7 +5525,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5b55fb86dfd3a2f5f76ea78310a88f96c4ea21a3031f8d212443d56123fd0521"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6285,7 +6284,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7259,7 +7258,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
