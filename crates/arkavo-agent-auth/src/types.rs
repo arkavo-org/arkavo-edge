@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::proof::OwnerId;
+
 /// Response from the challenge endpoint.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChallengeResponse {
@@ -96,6 +98,15 @@ pub struct Authorized {
     pub appraised_until: DateTime<Utc>,
 }
 
+/// The body of an authorize: the delegation, and the agent key's agreement
+/// to the owner whose sign-in authorizes it.
+#[derive(Debug, Serialize)]
+pub(crate) struct AuthorizeRequest<'a> {
+    #[serde(flatten)]
+    pub(crate) delegation: &'a Delegation,
+    pub(crate) proof: String,
+}
+
 /// The wire form of [`Authorized`], with the fields that are checked and
 /// not kept.
 #[derive(Debug, Deserialize)]
@@ -104,4 +115,27 @@ pub(crate) struct AuthorizeResponse {
     pub(crate) state: String,
     #[serde(with = "chrono::serde::ts_seconds")]
     pub(crate) appraised_until: DateTime<Utc>,
+}
+
+/// Who claims an agent's key and for what: identity's answer to
+/// `POST /agents/claim` and `POST /agents/confirm`.
+///
+/// `owner` is what the agent's agreement covers and what its tokens will
+/// carry as the account. `owner_username` and `name` are labels their
+/// account chose and can change; they identify nobody.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Claim {
+    pub agent: String,
+    pub owner: OwnerId,
+    pub owner_username: String,
+    pub name: String,
+    pub entitlements: Vec<String>,
+    /// `unassessed` while the claim waits for the agent, then `eligible`,
+    /// `suspended` or `quarantined`.
+    pub state: String,
+    /// When the owner's appraisal ends, also while the claim waits.
+    #[serde(default, with = "chrono::serde::ts_seconds_option")]
+    pub appraised_until: Option<DateTime<Utc>>,
+    /// The agent's key has agreed to this owner.
+    pub confirmed: bool,
 }

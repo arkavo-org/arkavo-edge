@@ -260,9 +260,9 @@ components:
   - name: agent-auth
     file: agent-auth.spec.yaml
     module: arkavo_agent_auth
-    description: Agent authentication and token management
+    description: Agent authentication, token management and the agent key's agreement to its owner
     criticality: critical
-    scenario_count: 6
+    scenario_count: 8
     invariants:
       - Tokens stored encrypted
       - Single-use challenges
@@ -1043,12 +1043,13 @@ components:
     module: arkavo_identity
     description: OIDC login/logout session brokered by Arkavo Creator (PKCE, loopback callback, token store)
     criticality: critical
-    scenario_count: 22
+    scenario_count: 23
     invariants:
       - Public client arkavo-edge; no client_secret ever sent
       - Loopback callback on numeric 127.0.0.1 ports 52171-52178, path /cb, state-matched
       - Token file written atomically at unix mode 0o600
-      - Refresh-before-expiry with 60-second skew; dead refresh deletes the token file
+      - Refresh-before-expiry with 60-second skew; only an invalid_grant refresh deletes the token file
+      - The token file is locked across processes from read to write-back
 
   - name: agent-cwt
     file: agent-cwt.spec.yaml

@@ -75,6 +75,39 @@ async fn without_the_entitlement_the_market_is_never_called() {
     assert!(market_requests(&w).await.is_empty());
 }
 
+/// A claim that waits for the agent is not a missing delegation. The owner
+/// has done their part; what is left is the agent's agreement, which a
+/// person gives on this machine, so that is the step named.
+#[tokio::test]
+async fn an_agent_with_a_waiting_claim_is_pointed_at_its_own_step() {
+    let w = world(vec![open_request(3)]).await;
+    w.identity.reset().await;
+    Mock::given(method("GET"))
+        .and(path("/agents/challenge"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .set_body_string("Forbidden: agent has not confirmed its owner"),
+        )
+        .mount(&w.identity)
+        .await;
+
+    let err = w
+        .client
+        .ask(&w.keypair, OFFER, Term::Three)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            err,
+            MarketError::Identity(arkavo_agent_auth::AgentAuthError::OwnerNotConfirmed)
+        ),
+        "{err}"
+    );
+    assert!(err.to_string().contains("arkavo agent confirm"), "{err}");
+    assert!(market_requests(&w).await.is_empty());
+}
+
 /// Regression: an agent with no delegation at all was told to scan a QR code
 /// with a mobile app, which no released app can do. The owner's step is the
 /// same as for an agent that lacks only the market's entitlement.

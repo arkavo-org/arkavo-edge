@@ -4,7 +4,7 @@
 //! in the agent loop reaches it: an agent that could start its own
 //! authorization would be granting itself what the owner is meant to grant.
 
-use arkavo_agent_auth::{AgentAuthClient, AgentAuthConfig, AgentAuthError, Delegation};
+use arkavo_agent_auth::{AgentAuthClient, AgentAuthConfig, AgentAuthError, Delegation, OwnerId};
 use arkavo_identity::{DELEGATE_SCOPE, IdentityError, IdentitySession};
 
 const HELP: &str = "Let this machine's agent act for you
@@ -13,9 +13,9 @@ USAGE:
     arkavo agent authorize --market-requests
 
 Opens Arkavo Creator to approve. Whoever is signed in there becomes the
-agent's owner, and the agent may act for them for the next 12 hours; run the
-command again to renew. Authorizing replaces whatever the agent was allowed
-before.
+agent's owner, and the agent's key agrees to that account in the same step.
+The agent may act for them for the next 12 hours; run the command again to
+renew. Authorizing replaces whatever the agent was allowed before.
 
 Identity wants a passkey sign-in from the last hour: if it refuses the
 sign-in, sign out of Arkavo Creator, sign in again and retry.
@@ -90,6 +90,14 @@ fn explain(err: &AgentAuthError) -> String {
             "{err}\nAuthorizing an agent needs a passkey sign-in from the last hour. Sign out \
              of Arkavo Creator, sign in again with your passkey, and run this command again."
         ),
+        // The agent's agreement is dated and identity accepts it within
+        // five minutes of its own time, so a wrong clock here is the one
+        // cause of a refused request that this machine's owner can fix.
+        AgentAuthError::AuthorizeRequest(_) => format!(
+            "{err}
+If identity did not accept the agent's proof, check that this machine's \
+             clock is right and run this command again."
+        ),
         _ => err.to_string(),
     }
 }
@@ -126,9 +134,8 @@ pub(super) fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>>
 }
 
 async fn run(grant: Grant) -> Result<(), Box<dyn std::error::Error>> {
-    let agent_did = arkavo_registration::load_or_create_agent_keypair()?
-        .public_key()
-        .to_did_key();
+    let keypair = arkavo_registration::load_or_create_agent_keypair()?;
+    let agent_did = keypair.public_key().to_did_key();
     println!("Authorizing this machine's agent to act for you.");
     println!("    Agent:   {agent_did}");
     println!("    It may:  {}", grant.in_words());
@@ -142,12 +149,23 @@ async fn run(grant: Grant) -> Result<(), Box<dyn std::error::Error>> {
         .step_up(DELEGATE_SCOPE)
         .await
         .map_err(|e| explain_sign_in(&e))?;
-    println!("    Owner:   {}", arkavo_identity::cwt::sub(&owner_token)?);
+    // The sign-in names the owner, and the agent's key agrees to exactly
+    // that account: running this command is the approval of whoever signed
+    // in. Identity checks the agreement against the token, so a subject read
+    // wrongly here authorizes nobody.
+    let owner = OwnerId::from_subject(&arkavo_identity::cwt::sub(&owner_token)?)
+        .map_err(|_| "the sign-in does not name an Arkavo account")?;
+    println!("    Owner:   {owner}");
 
     // The owner decides once: a refusal is theirs to act on, not to retry.
     let identity = AgentAuthClient::with_config(AgentAuthConfig::default().with_max_retries(0))?;
     let authorized = identity
-        .authorize(&owner_token, &delegation(&agent_did, grant))
+        .authorize(
+            &owner_token,
+            &owner,
+            &keypair,
+            &delegation(&agent_did, grant),
+        )
         .await
         .map_err(|e| explain(&e))?;
     println!(

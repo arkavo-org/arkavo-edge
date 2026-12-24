@@ -157,6 +157,7 @@ arkavo-mcp-claude = { path = "../arkavo-mcp-claude", optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+wiremock = "0.6"
 reqwest = { workspace = true }
 tokio-tungstenite = { workspace = true }
 futures = { workspace = true }

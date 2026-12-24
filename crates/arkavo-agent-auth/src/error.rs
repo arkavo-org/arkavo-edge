@@ -32,6 +32,24 @@ pub enum AgentAuthError {
     #[error("Authorize request failed: {0}")]
     AuthorizeRequest(String),
 
+    #[error(
+        "An account has asked to own this agent and the agent has not agreed to it. Run \
+         `arkavo agent confirm` on this machine to see who is asking and decide."
+    )]
+    OwnerNotConfirmed,
+
+    #[error(
+        "Identity did not accept this agent's signature: {0}. The signature is dated, so check \
+         that this machine's clock is right."
+    )]
+    ProofRejected(String),
+
+    #[error("The claim on this agent changed or was withdrawn. Read it again before agreeing.")]
+    ClaimChanged,
+
+    #[error("Claim request failed: {0}")]
+    ClaimRequest(String),
+
     #[error("Token expired")]
     TokenExpired,
 
