@@ -210,13 +210,13 @@ scenarios:
     name: TDF tool path confinement
     criticality: high
     given:
-      - tdf_encrypt, tdf_info, tdf_stage or tdf_fetch called with a file path
+      - tdf_encrypt, tdf_info, tdf_stage, tdf_fetch, tdf_share or tdf_receive called with a file path
     when: The path resolves outside the workspace root
     then:
       - The call is refused with PolicyDenied before any file is read or written
-      - tdf_stage publishes nothing and tdf_fetch fetches nothing for a refused path
-    refs: [crates/arkavo-mcp-tools/src/tdf.rs]
-    changed: "2026-09-29"
+      - tdf_stage and tdf_share publish nothing, and tdf_fetch and tdf_receive fetch nothing, for a refused path
+    refs: [crates/arkavo-mcp-tools/src/tdf.rs, crates/arkavo-mcp-tools/src/tdf_share.rs]
+    changed: "2026-12-23"
 
   - id: MCP-013
     name: Shell command classification examines every segment
@@ -320,7 +320,7 @@ scenarios:
       - "The file is staged on the agent's long-lived data-plane node (IROH-010)"
       - "The returned ticket can be fetched by another agent after the call returns, for the retention window"
     refs:
-      - crates/arkavo-mcp-tools/src/tdf.rs:389
+      - crates/arkavo-mcp-tools/src/tdf.rs:437
     changed: "2026-10-11"
 
   - id: MCP-018

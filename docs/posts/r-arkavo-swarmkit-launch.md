@@ -34,18 +34,18 @@ The compliance-kit demonstrates this concretely. Three roles share `clearance/re
 # pii_classifier
 tdf_attribute_release_policy:
   attributes:
-    - "https://attr.arkavo.com/role/pii_classifier"
-    - "https://attr.arkavo.com/clearance/restricted"
-    - "https://attr.arkavo.com/jurisdiction/us-ca"
+    - "https://arkavo.net/attr/role/pii_classifier"
+    - "https://arkavo.net/attr/clearance/restricted"
+    - "https://arkavo.net/attr/jurisdiction/us-ca"
   rule: "allOf"
 
 # auditor (privilege differentiator)
 tdf_attribute_release_policy:
   attributes:
-    - "https://attr.arkavo.com/role/auditor"
-    - "https://attr.arkavo.com/clearance/restricted"
-    - "https://attr.arkavo.com/jurisdiction/us-ca"
-    - "https://attr.arkavo.com/audit_authority/true"
+    - "https://arkavo.net/attr/role/auditor"
+    - "https://arkavo.net/attr/clearance/restricted"
+    - "https://arkavo.net/attr/jurisdiction/us-ca"
+    - "https://arkavo.net/attr/audit_authority/true"
   rule: "allOf"
 ```
 

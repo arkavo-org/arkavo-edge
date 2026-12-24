@@ -119,8 +119,8 @@ pub async fn unwrap_manifest<D: TdfDecryptor>(
 /// Build the spec §6.3 SwarmKit-level TDF Attribute Release Policy.
 ///
 /// Gates orchestrator decryption on two attributes:
-/// * `https://attr.arkavo.com/role/orchestrator`
-/// * `https://attr.arkavo.com/clearance/<level>` (defaults to "internal")
+/// * `https://arkavo.net/attr/role/orchestrator`
+/// * `https://arkavo.net/attr/clearance/<level>` (defaults to "internal")
 ///
 /// When `orchestrator_did` is supplied, it is added to the policy's
 /// dissemination list — matching the spec §6.3 example
@@ -137,8 +137,8 @@ pub fn swarmkit_orchestrator_policy(
 ) -> Result<Policy, TdfError> {
     let clearance = clearance.unwrap_or("internal");
     let mut builder = PolicyBuilder::new()
-        .attribute_single("https://attr.arkavo.com/role", "orchestrator")
-        .attribute_single("https://attr.arkavo.com/clearance", clearance);
+        .attribute_single("https://arkavo.net/attr/role", "orchestrator")
+        .attribute_single("https://arkavo.net/attr/clearance", clearance);
     if let Some(did) = orchestrator_did {
         builder = builder.add_dissemination(did);
     }
@@ -167,8 +167,8 @@ pub async fn swarmkit_orchestrator_policy_for_current_agent(
 /// `/` becomes the OpenTDF attribute FQN and the suffix becomes the
 /// value. Example:
 ///
-/// * `"https://attr.arkavo.com/role/planner"` →
-///   FQN `"https://attr.arkavo.com/role"` + value `"planner"`
+/// * `"https://arkavo.net/attr/role/planner"` →
+///   FQN `"https://arkavo.net/attr/role"` + value `"planner"`
 ///
 /// Attributes with the same FQN are merged (one OpenTDF [`Attribute`]
 /// with multiple values), so a manifest carrying
@@ -326,7 +326,7 @@ pub fn extract_embedded_policy(tdf: &TdfManifest) -> Result<Policy, TdfEnvelopeE
 /// Use this *before* attempting to unwrap a kit when the orchestrator
 /// has expectations about which attributes the wrapped content was
 /// gated on (e.g. a producer that always wraps under
-/// `https://attr.arkavo.com/role/orchestrator` can refuse kits that
+/// `https://arkavo.net/attr/role/orchestrator` can refuse kits that
 /// don't carry that requirement, distinguishing a misrouted kit from a
 /// genuine KAS denial at decrypt time).
 pub fn verify_embedded_policy_requires(
@@ -363,7 +363,7 @@ pub fn verify_embedded_policy_requires(
 ///
 /// Pass an empty `required_fqns` slice to skip the policy check and
 /// rely on KAS-side enforcement only. Pass
-/// `&["https://attr.arkavo.com/role"]` (or similar) for the
+/// `&["https://arkavo.net/attr/role"]` (or similar) for the
 /// orchestrator-gated baseline.
 ///
 /// The KAS rewrap itself happens inside the underlying [`TdfDecryptor`]
@@ -548,6 +548,75 @@ provenance:
         swarmkit_orchestrator_policy(None, None).unwrap()
     }
 
+    /// The real sealer and a KAS key the test holds. The mock used by the
+    /// other tests accepts any attribute name; the real one does not.
+    fn real_sealer() -> (
+        arkavo_tdf::OpenTdfService,
+        arkavo_tdf::testing_kas::TestKasKey,
+    ) {
+        let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+        let svc =
+            arkavo_tdf::OpenTdfService::with_kas_key("https://kas.example.com", kas.wrap_key());
+        (svc, kas)
+    }
+
+    /// Regression: the orchestrator policy named attributes the sealer
+    /// refuses, so no kit was ever wrapped outside the mock.
+    #[spec("SK-050")]
+    #[tokio::test]
+    async fn a_kit_wrapped_under_the_orchestrator_policy_opens_with_the_kas_key() {
+        let (svc, kas) = real_sealer();
+        let manifest = parse_yaml(KIT).unwrap();
+
+        let tdf = wrap_manifest(&manifest, &svc, &policy()).await.unwrap();
+
+        let opened = String::from_utf8(kas.open(&tdf).unwrap()).unwrap();
+        assert!(opened.contains("tdf-roundtrip-kit"), "{opened}");
+    }
+
+    /// Regression: every release policy an example kit declares must be one
+    /// the sealer accepts, for every role that declares one.
+    #[spec("SK-050")]
+    #[tokio::test]
+    async fn every_example_kit_release_policy_seals() {
+        use arkavo_tdf::TdfEncryptor;
+
+        let (svc, _kas) = real_sealer();
+        let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let mut sealed = 0;
+        for dir in std::fs::read_dir(&examples).unwrap() {
+            let dir = dir.unwrap().path();
+            if !dir.is_dir() {
+                continue;
+            }
+            for file in std::fs::read_dir(&dir).unwrap() {
+                let file = file.unwrap().path();
+                let is_kit = file
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.ends_with(".swarmkit.yaml"));
+                if !is_kit {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&file).unwrap();
+                if !text.contains("tdf_attribute_release_policy") {
+                    continue;
+                }
+                let manifest =
+                    parse_yaml(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+                let policies = role_policies(&manifest, |_| None)
+                    .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+                for (role, policy) in policies {
+                    svc.encrypt(b"probe", &policy)
+                        .await
+                        .unwrap_or_else(|e| panic!("{} role {role}: {e}", file.display()));
+                    sealed += 1;
+                }
+            }
+        }
+        assert!(sealed >= 10, "only {sealed} release policies were found");
+    }
+
     #[spec("TDFS-001")]
     #[spec("SK-050")]
     #[tokio::test]
@@ -659,8 +728,8 @@ provenance:
         use arkavo_swarmkit::TdfReleaseRule;
         let arp = TdfAttributeReleasePolicy {
             attributes: vec![
-                "https://attr.arkavo.com/role/planner".to_string(),
-                "https://attr.arkavo.com/clearance/internal".to_string(),
+                "https://arkavo.net/attr/role/planner".to_string(),
+                "https://arkavo.net/attr/clearance/internal".to_string(),
             ],
             rule: TdfReleaseRule::AllOf,
         };
@@ -669,13 +738,13 @@ provenance:
         let role = pol
             .attributes
             .iter()
-            .find(|a| a.attribute == "https://attr.arkavo.com/role")
+            .find(|a| a.attribute == "https://arkavo.net/attr/role")
             .unwrap();
         assert_eq!(role.values, vec!["planner".to_string()]);
         let clearance = pol
             .attributes
             .iter()
-            .find(|a| a.attribute == "https://attr.arkavo.com/clearance")
+            .find(|a| a.attribute == "https://arkavo.net/attr/clearance")
             .unwrap();
         assert_eq!(clearance.values, vec!["internal".to_string()]);
         assert_eq!(pol.id.as_deref(), Some("swarmkit:role:planner-1"));
@@ -687,8 +756,8 @@ provenance:
         use arkavo_swarmkit::TdfReleaseRule;
         let arp = TdfAttributeReleasePolicy {
             attributes: vec![
-                "https://attr.arkavo.com/role/planner".to_string(),
-                "https://attr.arkavo.com/role/critic".to_string(),
+                "https://arkavo.net/attr/role/planner".to_string(),
+                "https://arkavo.net/attr/role/critic".to_string(),
             ],
             rule: TdfReleaseRule::AnyOf,
         };
@@ -704,7 +773,7 @@ provenance:
     fn role_policy_binds_to_agent_did_via_dissemination() {
         use arkavo_swarmkit::TdfReleaseRule;
         let arp = TdfAttributeReleasePolicy {
-            attributes: vec!["https://attr.arkavo.com/clearance/public".to_string()],
+            attributes: vec!["https://arkavo.net/attr/clearance/public".to_string()],
             rule: TdfReleaseRule::AllOf,
         };
         let pol = role_policy("worker", &arp, Some("did:web:specialist.example.com")).unwrap();
@@ -752,7 +821,7 @@ roles:
     role_type: "specialist"
     agent_provisioning: {}
     tdf_attribute_release_policy:
-      attributes: ["https://attr.arkavo.com/clearance/public"]
+      attributes: ["https://arkavo.net/attr/clearance/public"]
       rule: "allOf"
   - id: "without-arp"
     role_type: "critic"
@@ -812,7 +881,7 @@ provenance:
         let pol = swarmkit_orchestrator_policy(None, None).unwrap();
         let tdf = wrap_manifest(&manifest, &svc, &pol).await.unwrap();
 
-        verify_embedded_policy_requires(&tdf, &["https://attr.arkavo.com/role"])
+        verify_embedded_policy_requires(&tdf, &["https://arkavo.net/attr/role"])
             .expect("policy carries the role attribute");
     }
 
@@ -827,15 +896,15 @@ provenance:
         let err = verify_embedded_policy_requires(
             &tdf,
             &[
-                "https://attr.arkavo.com/role",
-                "https://attr.arkavo.com/region",
+                "https://arkavo.net/attr/role",
+                "https://arkavo.net/attr/region",
             ],
         )
         .unwrap_err();
         match err {
             TdfEnvelopeError::PolicyMismatch { missing, found } => {
-                assert_eq!(missing, vec!["https://attr.arkavo.com/region".to_string()]);
-                assert!(found.iter().any(|a| a == "https://attr.arkavo.com/role"));
+                assert_eq!(missing, vec!["https://arkavo.net/attr/region".to_string()]);
+                assert!(found.iter().any(|a| a == "https://arkavo.net/attr/role"));
             }
             other => panic!("expected PolicyMismatch, got {other:?}"),
         }
@@ -851,7 +920,7 @@ provenance:
 
         let kas = MockKasClient::new();
         let recovered =
-            unwrap_manifest_kas_gated(&tdf, &svc, &kas, &["https://attr.arkavo.com/role"])
+            unwrap_manifest_kas_gated(&tdf, &svc, &kas, &["https://arkavo.net/attr/role"])
                 .await
                 .expect("kas-gated unwrap");
         assert_eq!(manifest, recovered);
@@ -873,8 +942,8 @@ provenance:
             &svc,
             &kas,
             &[
-                "https://attr.arkavo.com/role",
-                "https://attr.arkavo.com/clearance",
+                "https://arkavo.net/attr/role",
+                "https://arkavo.net/attr/clearance",
             ],
         )
         .await
@@ -908,7 +977,7 @@ provenance:
         let tdf = wrap_manifest(&manifest, &svc, &pol).await.unwrap();
 
         let kas = MockKasClient::new();
-        let err = unwrap_manifest_kas_gated(&tdf, &svc, &kas, &["https://attr.arkavo.com/region"])
+        let err = unwrap_manifest_kas_gated(&tdf, &svc, &kas, &["https://arkavo.net/attr/region"])
             .await
             .unwrap_err();
         assert!(matches!(err, TdfEnvelopeError::PolicyMismatch { .. }));
@@ -1037,13 +1106,13 @@ roles:
     role_type: "specialist"
     agent_provisioning: {}
     tdf_attribute_release_policy:
-      attributes: ["https://attr.arkavo.com/clearance/public"]
+      attributes: ["https://arkavo.net/attr/clearance/public"]
       rule: "allOf"
   - id: "beta"
     role_type: "specialist"
     agent_provisioning: {}
     tdf_attribute_release_policy:
-      attributes: ["https://attr.arkavo.com/clearance/public"]
+      attributes: ["https://arkavo.net/attr/clearance/public"]
       rule: "allOf"
 coordination:
   topology: "pipeline"

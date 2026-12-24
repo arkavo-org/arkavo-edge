@@ -1,6 +1,6 @@
 spec_version: "1.0.0"
 kit:
-  id: "blake3:oVbCIrUyu5xBO2KvCgY3LQwxpdtiA-Dbgde8ncit6Io"
+  id: "blake3:4UuZbcx5BGR_SSknnVEdlW1r4eYz26X1kH8WdUVdvnQ"
   name: "Code Review Kit"
   version: "0.1.0"
   description: >-
@@ -76,8 +76,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/code_reviewer"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/code_reviewer"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs:
       - to: "security_auditor"
@@ -123,8 +123,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/security_auditor"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/security_auditor"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs:
       - to: "test_writer"
@@ -170,8 +170,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/test_author"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/test_author"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs: []
     context_scope:

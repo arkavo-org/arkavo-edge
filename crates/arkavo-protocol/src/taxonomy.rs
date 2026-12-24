@@ -324,7 +324,7 @@ mod tests {
         let map = TaxonomyMap::v1();
 
         assert_eq!(map.version(), "1.0.0");
-        assert_eq!(map.namespace(), "https://attr.arkavo.com/");
+        assert_eq!(map.namespace(), "https://arkavo.net/attr/");
     }
 
     #[test]
@@ -355,11 +355,11 @@ mod tests {
         let reqs = map.requirements_for([DataCategory::Financial]);
 
         assert!(reqs.contains(&AttributeRequirement::new(
-            "https://attr.arkavo.com/clearance",
+            "https://arkavo.net/attr/clearance",
             "confidential"
         )));
         assert!(reqs.contains(&AttributeRequirement::new(
-            "https://attr.arkavo.com/department",
+            "https://arkavo.net/attr/department",
             "finance"
         )));
     }
@@ -373,11 +373,11 @@ mod tests {
         let reqs = map.requirements_for([DataCategory::Healthcare, DataCategory::Financial]);
 
         assert!(reqs.contains(&AttributeRequirement::new(
-            "https://attr.arkavo.com/clearance",
+            "https://arkavo.net/attr/clearance",
             "restricted"
         )));
         assert!(reqs.contains(&AttributeRequirement::new(
-            "https://attr.arkavo.com/department",
+            "https://arkavo.net/attr/department",
             "finance"
         )));
     }
@@ -440,7 +440,7 @@ mod tests {
             .clearance_requirement(SensitivityLevel::Internal)
             .expect("internal needs clearance");
 
-        assert_eq!(internal.fqn, "https://attr.arkavo.com/clearance");
+        assert_eq!(internal.fqn, "https://arkavo.net/attr/clearance");
         assert_eq!(internal.value, "internal");
         assert_eq!(
             map.clearance_requirement(SensitivityLevel::Restricted)

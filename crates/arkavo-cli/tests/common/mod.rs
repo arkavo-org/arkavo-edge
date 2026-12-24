@@ -128,7 +128,7 @@ fn clearance_attribute(ceiling: Classification) -> String {
         Classification::Confidential => "confidential",
         Classification::Restricted => "restricted",
     };
-    format!("https://attr.arkavo.com/clearance/{level}")
+    format!("https://arkavo.net/attr/clearance/{level}")
 }
 
 /// A pack whose index carries an empty reference section, an empty

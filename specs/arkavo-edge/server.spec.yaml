@@ -28,8 +28,8 @@ scenarios:
       - Startup loops launched
       - Ready to accept connections
     refs:
-      - crates/arkavo-server/src/server/a2a_server.rs:990-1030
-      - crates/arkavo-server/src/server/a2a_server.rs:1319-1399
+      - crates/arkavo-server/src/server/a2a_server.rs:1008-1048
+      - crates/arkavo-server/src/server/a2a_server.rs:1337-1424
     changed: "2026-03-19"
     edge_cases:
       - condition: Port already in use

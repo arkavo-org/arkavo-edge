@@ -36,7 +36,7 @@ scenarios:
         expected: Admitted as a non-browser caller (what it may call is INGRESS-002)
     refs:
       - crates/arkavo-server/src/server/browser_origin.rs
-      - crates/arkavo-server/src/server/a2a_server.rs:995-1003
+      - crates/arkavo-server/src/server/a2a_server.rs:1013-1021
       - docs/swarm-trust-model.md
     changed: "2026-10-04"
 
@@ -125,7 +125,7 @@ scenarios:
     refs:
       - crates/arkavo-cli/src/commands/agent.rs:499
       - crates/arkavo-cli/src/commands/agent.rs:529
-      - crates/arkavo-server/src/server/a2a_server.rs:1198
+      - crates/arkavo-server/src/server/a2a_server.rs:1216
       - crates/arkavo-config-encryption/src/lib.rs:175
       - crates/arkavo-server/src/server/trust_sync.rs:63
       - crates/arkavo-server/src/server/trust_init.rs:57

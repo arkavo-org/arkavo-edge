@@ -1,6 +1,6 @@
 spec_version: "1.0.0"
 kit:
-  id: "blake3:2HqhZtbYAojlfXK3qWuAVd_o5iG-6yc3NwLZlkVFWkA"
+  id: "blake3:t13CinuXNfKFjW9treyDngSfmpN4lauVPO6RxY8arPU"
   name: "ARP Showcase Kit"
   version: "0.1.0"
   description: >-
@@ -54,7 +54,7 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/clearance/public"
+        - "https://arkavo.net/attr/clearance/public"
       rule: "allOf"
     handoffs: []
     context_scope:

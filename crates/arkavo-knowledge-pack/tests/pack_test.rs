@@ -99,7 +99,7 @@ fn write_index_component(dir: &Path, key: &IndexKey) -> [u8; 32] {
     let blob = seal_blob(
         &serde_json::to_vec(&indexes).expect("serialize"),
         &wrapper,
-        &["https://attr.arkavo.com/clearance/confidential".to_string()],
+        &["https://arkavo.net/attr/clearance/confidential".to_string()],
         "application/json",
     )
     .expect("seal");
@@ -623,7 +623,7 @@ fn an_over_protected_component_is_accepted() {
     let blob = seal_blob(
         &serde_json::to_vec(&indexes).expect("serialize"),
         &wrapper,
-        &["https://attr.arkavo.com/clearance/restricted".to_string()],
+        &["https://arkavo.net/attr/clearance/restricted".to_string()],
         "application/json",
     )
     .expect("seal");
@@ -714,7 +714,7 @@ fn a_ceiling_below_the_content_it_covers_is_refused() {
     let blob = seal_blob(
         &serde_json::to_vec(&indexes).expect("serialize"),
         &wrapper,
-        &["https://attr.arkavo.com/clearance/internal".to_string()],
+        &["https://arkavo.net/attr/clearance/internal".to_string()],
         "application/json",
     )
     .expect("seal");

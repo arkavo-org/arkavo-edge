@@ -1,6 +1,6 @@
 spec_version: "1.0.0"
 kit:
-  id: "blake3:vFW9rRLyuqLOVs4qzamAB_j0-PvL-GaXeVquSU_jKoA"
+  id: "blake3:ZjSP4fEtZWzXAdPAGG8NcY4ptIgKH9lHM29P8yJnndU"
   name: "VRM Production Kit"
   version: "0.1.0"
   description: >-
@@ -79,8 +79,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/prompt_designer"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/prompt_designer"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs:
       - to: "vrm_assembler"
@@ -126,8 +126,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/vrm_assembler"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/vrm_assembler"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs:
       - to: "validator"
@@ -172,8 +172,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/vrm_validator"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/vrm_validator"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs: []
     context_scope:

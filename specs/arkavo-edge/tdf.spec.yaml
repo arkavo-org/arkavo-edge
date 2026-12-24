@@ -215,3 +215,20 @@ scenarios:
       - Opening a share through OpenTdfService is still not provided (TDF-002)
     refs: [crates/arkavo-tdf/src/opentdf_impl.rs, crates/arkavo-tdf/src/kas_wrap_key.rs, crates/arkavo-tdf/src/types.rs, crates/arkavo-mcp-tools/src/tdf.rs, crates/arkavo-mcp-tools/src/tdf_share.rs]
     changed: "2026-12-23"
+
+  - id: TDF-014
+    name: The agent KAS holds an ML-KEM-1024 key and the audit trail is sealed to it
+    criticality: critical
+    given:
+      - An agent serving kas.publicKey and kas.rewrap over A2A
+    when: A key is requested, an mlkem-wrapped key is rewrapped, or a cloud-bound prompt is recorded
+    then:
+      - 'kas.publicKey answers algorithm mlkem:1024 with the ML-KEM-1024 public key PEM and an id derived from that key; a request that names no algorithm still gets the EC P-256 key'
+      - The private key is stored with the agent's other keys, owner-readable only, and written once; a later or concurrent start reuses the stored key, and a stored key that does not load is reported and never replaced
+      - 'kas.rewrap with key_type mlkem-wrapped recovers the payload key with the ML-KEM-1024 key, verifies the policy binding against it and evaluates the policy, as for an EC-wrapped key'
+      - An mlkem-wrapped key is released only under an ML-KEM-1024 client session key; an RSA, EC or ML-KEM-768 session key is refused before the payload key is recovered
+      - A request that names a key id this KAS does not hold, or a key type it does not know, is refused
+      - The audit trail for cloud-bound prompts is sealed to this key, handed over in process, so sealing a prompt makes no request and a record can be opened through kas.rewrap
+      - With no usable ML-KEM-1024 key the KAS serves none and audit encryption stays off, with the reason logged
+    refs: [crates/arkavo-tdf/src/a2a_handler.rs, crates/arkavo-tdf/src/a2a_handler/mlkem.rs, crates/arkavo-device-identity/src/keypair.rs, crates/arkavo-server/src/server/handlers/kas.rs, crates/arkavo-server/src/server/a2a_server.rs, crates/arkavo-router/src/tdf_audit.rs]
+    changed: "2026-12-23"

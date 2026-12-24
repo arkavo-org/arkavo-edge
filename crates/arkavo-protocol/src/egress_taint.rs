@@ -523,8 +523,8 @@ mod tests {
     use super::*;
     use crate::taint::{ProvenanceHop, TaintLabel, Transformation};
 
-    const CLEARANCE: &str = "https://attr.arkavo.com/clearance";
-    const DEPARTMENT: &str = "https://attr.arkavo.com/department";
+    const CLEARANCE: &str = "https://arkavo.net/attr/clearance";
+    const DEPARTMENT: &str = "https://arkavo.net/attr/department";
 
     fn tainted(category: DataCategory, level: SensitivityLevel) -> TaintSet {
         TaintSet::from_label(TaintLabel::new("tool:read", [category], level))

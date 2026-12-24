@@ -9,17 +9,27 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 /// The KAS a seal is addressed to when the operator names none.
+#[cfg(not(test))]
 const DEFAULT_KAS_URL: &str = "https://platform.arkavo.net";
 
 /// The operator's setting for the KAS these tools seal to.
 const KAS_URL_ENV: &str = "ARKAVO_KAS_URL";
 
 /// The KAS these tools seal to: the operator's, or the platform's.
+#[cfg(not(test))]
 pub(crate) fn configured_kas_url() -> String {
     std::env::var(KAS_URL_ENV)
         .ok()
         .filter(|url| !url.trim().is_empty())
         .unwrap_or_else(|| DEFAULT_KAS_URL.to_string())
+}
+
+/// In this crate's tests a tool that is given no KAS has none it can reach:
+/// the name below never resolves (RFC 6761), so a test that forgets to name
+/// its own KAS fails instead of asking the platform's for a key.
+#[cfg(test)]
+pub(crate) fn configured_kas_url() -> String {
+    "https://kas.invalid".to_string()
 }
 
 /// Refuse a call that names a KAS other than the tool's own.
