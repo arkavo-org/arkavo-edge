@@ -602,14 +602,20 @@ provenance:
                 if !text.contains("tdf_attribute_release_policy") {
                     continue;
                 }
-                let manifest =
-                    parse_yaml(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-                let policies = role_policies(&manifest, |_| None)
-                    .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+                // A failure names the kit and the step. `example_kits_validate`
+                // in arkavo-swarmkit reports why a kit does not load.
+                let kit = file.display();
+                let Ok(manifest) = parse_yaml(&text) else {
+                    panic!("{kit} does not parse");
+                };
+                let Ok(policies) = role_policies(&manifest, |_| None) else {
+                    panic!("{kit}: its release policies do not resolve");
+                };
                 for (role, policy) in policies {
-                    svc.encrypt(b"probe", &policy)
-                        .await
-                        .unwrap_or_else(|e| panic!("{} role {role}: {e}", file.display()));
+                    assert!(
+                        svc.encrypt(b"probe", &policy).await.is_ok(),
+                        "{kit}: the release policy of role {role} does not seal"
+                    );
                     sealed += 1;
                 }
             }
