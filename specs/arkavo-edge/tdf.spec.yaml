@@ -229,7 +229,7 @@ scenarios:
       - An mlkem-wrapped key is released only under an ML-KEM-1024 client session key; an RSA, EC or ML-KEM-768 session key is refused before the payload key is recovered
       - A request that names a key id this KAS does not hold, or a key type it does not know, is refused
       - 'kas.rewrap reads the policy in the flat form or in the form a standard TDF manifest carries (uuid, body.dataAttributes, body.dissem); a standard policy with an operator other than in, a combination of conditions or a validity window is refused, since this KAS has no rule for them'
-      - The audit trail for cloud-bound prompts is sealed to this key, handed over in process, so sealing a prompt makes no request and a record can be opened through kas.rewrap
+      - The audit trail for cloud-bound prompts is sealed to this key, handed over in process, so sealing a prompt makes no request; the KAS handler releases a record's key to a caller its policy admits, while the kas.rewrap endpoint has no authenticated caller to give it yet, so over the wire no key is released (issue 735)
       - With no usable ML-KEM-1024 key the KAS serves none and audit encryption stays off, with the reason logged
     refs: [crates/arkavo-tdf/src/a2a_handler.rs, crates/arkavo-tdf/src/a2a_handler/mlkem.rs, crates/arkavo-tdf/src/a2a_handler/standard_policy.rs, crates/arkavo-server/tests/kas_delegation_test.rs, crates/arkavo-device-identity/src/keypair.rs, crates/arkavo-server/src/server/handlers/kas.rs, crates/arkavo-server/src/server/a2a_server.rs, crates/arkavo-router/src/tdf_audit.rs]
     changed: "2026-12-23"
