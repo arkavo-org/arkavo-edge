@@ -82,11 +82,31 @@ fn plan(args: &[String]) -> Result<Invocation, String> {
 
 /// A label from identity, safe to print: user names, agent names and
 /// entitlements are chosen by other accounts, and a terminal acts on control
-/// characters.
+/// characters and on the invisible ones that reorder or hide text.
 fn printable(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .map(|c| {
+            if c.is_control() || reorders_or_hides(c) {
+                '\u{fffd}'
+            } else {
+                c
+            }
+        })
         .collect()
+}
+
+/// Format characters a terminal does not show but may act on: the
+/// bidirectional marks, embeddings, overrides and isolates, which can move
+/// the rest of a line around a label, and the zero-width characters.
+const fn reorders_or_hides(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
 }
 
 fn describe(claim: &Claim) -> String {
@@ -136,23 +156,22 @@ async fn confirm_claim(
                 .into(),
         );
     };
+    // A named owner is checked first, so `--owner` never reports success
+    // for an agent that acts for another account, agreed already or not.
+    if let Approval::Named(owner) = &approval
+        && *owner != claim.owner
+    {
+        return Err(format!(
+            "The account that claims this agent is {}, not {owner}. Nothing was agreed.",
+            claim.owner
+        )
+        .into());
+    }
     if claim.confirmed {
         return Ok(Outcome::AlreadyAgreed(claim));
     }
-    match approval {
-        Approval::Named(owner) if owner != claim.owner => {
-            return Err(format!(
-                "The account that claims this agent is {}, not {owner}. Nothing was agreed.",
-                claim.owner
-            )
-            .into());
-        }
-        Approval::Named(_) => {}
-        Approval::Ask => {
-            if !ask(&claim) {
-                return Err("Nothing was agreed.".into());
-            }
-        }
+    if matches!(approval, Approval::Ask) && !ask(&claim) {
+        return Err("Nothing was agreed.".into());
     }
     Ok(Outcome::Agreed(
         identity.confirm(keypair, &claim.owner).await?,
@@ -451,6 +470,66 @@ mod tests {
         assert!(said.contains("already agreed"), "{said}");
         assert!(said.contains("suspended"), "{said}");
         assert_eq!(confirms_sent(&server).await, 0);
+    }
+
+    /// Regression: an agent that had already agreed to its owner answered
+    /// `--owner <another account>` with success, so a script naming the
+    /// account it expects was told the agent acts for it.
+    #[spec("AAUTH-008")]
+    #[tokio::test]
+    async fn a_named_owner_that_is_not_the_agreed_one_is_refused() {
+        let keypair = AgentKeypair::generate();
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/agents/claim"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(claim_json(&keypair, "eligible", true)),
+            )
+            .mount(&server)
+            .await;
+        let identity =
+            AgentAuthClient::with_config(AgentAuthConfig::new(server.uri()).with_max_retries(0))
+                .unwrap();
+
+        let err = confirm_claim(&identity, &keypair, Approval::Named(owner(OTHER)), |_| {
+            panic!("a named owner is never asked about")
+        })
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains(OWNER), "{err}");
+        assert!(err.to_string().contains("Nothing was agreed"), "{err}");
+
+        let outcome = confirm_claim(&identity, &keypair, Approval::Named(owner(OWNER)), |_| {
+            panic!("a named owner is never asked about")
+        })
+        .await
+        .unwrap();
+        assert!(matches!(outcome, Outcome::AlreadyAgreed(_)));
+        assert_eq!(confirms_sent(&server).await, 0);
+    }
+
+    /// Regression: text-direction and zero-width characters are not control
+    /// characters, so a label could carry them and reorder its own line.
+    #[spec("AAUTH-008")]
+    #[test]
+    fn labels_are_printed_without_characters_that_reorder_or_hide_text() {
+        let keypair = AgentKeypair::generate();
+        let mut body = claim_json(&keypair, "unassessed", false);
+        body["owner_username"] = json!("alice\u{202e}ytitnedi na\u{2066}\u{200f}");
+        body["name"] = json!("build\u{200b}\u{feff}\u{061c}agent");
+        let claim: Claim = serde_json::from_value(body).unwrap();
+
+        let shown = describe(&claim);
+
+        assert!(!shown.chars().any(reorders_or_hides), "{shown:?}");
+        assert!(
+            shown.contains("alice\u{fffd}ytitnedi na\u{fffd}\u{fffd} (a label"),
+            "{shown:?}"
+        );
+        assert!(
+            shown.contains("build\u{fffd}\u{fffd}\u{fffd}agent"),
+            "{shown:?}"
+        );
     }
 
     /// Labels come from other accounts and are printed to a terminal.
