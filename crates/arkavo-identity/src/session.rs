@@ -122,6 +122,11 @@ impl IdentitySession {
         if !force && let Some(token) = self.cached_access() {
             return Ok(token);
         }
+        // Held from the read to the write-back, so that no other process
+        // presents the refresh token this one is about to spend. Whoever
+        // waited here finds the other's fresh tokens in the file and uses
+        // them instead of refreshing again.
+        let file_lock = crate::store::lock(&path).await?;
         let stored = match crate::store::load(&path) {
             Ok(tokens) => tokens,
             Err(IdentityError::Store(msg)) if msg.contains("parse token file") => {
@@ -149,13 +154,22 @@ impl IdentitySession {
                     self.force_refresh.store(false, Ordering::SeqCst);
                     return Ok(access);
                 }
-                Err(IdentityError::Token(_)) => {
+                // Only identity saying the refresh token is finished ends
+                // the stored sign-in. A server error, a rate limit or an
+                // answer that cannot be read says nothing about the token,
+                // and deleting it then would sign the person out for a fault
+                // that passes.
+                Err(IdentityError::RefreshRejected(_)) => {
                     let _ = crate::store::delete(&path);
                     self.clear_cache();
                 }
                 Err(e) => return Err(e),
             }
         }
+        // A sign-in waits on a person. Other processes are not kept out of
+        // the file for that long; the lock is taken again to write the
+        // result.
+        drop(file_lock);
         match prompt {
             Prompt::Never => Err(IdentityError::LoginRequired("run 'arkavo login'".into())),
             Prompt::Interactive => {
@@ -174,6 +188,7 @@ impl IdentitySession {
     pub async fn logout(&self) -> Result<(), IdentityError> {
         let path = self.token_file()?;
         let _guard = self.ceremony_lock.lock().await;
+        let _file_lock = crate::store::lock(&path).await?;
         self.force_refresh.store(false, Ordering::SeqCst);
         self.clear_cache();
         crate::store::delete(&path)
@@ -270,7 +285,9 @@ impl IdentitySession {
 
     async fn interactive_login(&self) -> Result<String, IdentityError> {
         let tokens = self.ceremony(crate::broker::SCOPE).await?;
-        crate::store::save(&tokens, &self.token_file()?)?;
+        let path = self.token_file()?;
+        let _file_lock = crate::store::lock(&path).await?;
+        crate::store::save(&tokens, &path)?;
         self.remember(&tokens);
         Ok(tokens.access_token)
     }
@@ -933,5 +950,175 @@ mod tests {
         );
         assert!(path.exists(), "invalidate must leave the token file intact");
         assert!(!called.load(Ordering::SeqCst));
+    }
+    /// Regression: any refusal of a refresh deleted the stored sign-in, so a
+    /// server fault or a rate limit signed the person out. The file is kept
+    /// unless identity says the refresh token itself is finished, and a
+    /// sign-in is not started for a fault a sign-in would not cure.
+    #[spec("IDS-016")]
+    #[tokio::test]
+    async fn a_refresh_identity_could_not_serve_keeps_the_token_file() {
+        for (status, body) in [
+            (503, r#"{"error":"temporarily_unavailable"}"#),
+            (500, ""),
+            (429, "slow down"),
+            (400, r#"{"error":"invalid_request"}"#),
+        ] {
+            for prompt in [Prompt::Never, Prompt::Interactive] {
+                let dir = tempfile::tempdir().unwrap();
+                let path = dir.path().join("identity_token");
+                crate::store::save(
+                    &StoredTokens {
+                        access_token: "old".into(),
+                        refresh_token: Some("r1".into()),
+                        expires_at: 1000,
+                        scope: None,
+                    },
+                    &path,
+                )
+                .unwrap();
+                let (addr, posts, handle) = serve_idp_token_status("new", "r2", status, body).await;
+                let called = Arc::new(AtomicBool::new(false));
+                let session = session(
+                    path.clone(),
+                    950,
+                    Arc::new(FlagLauncher {
+                        called: called.clone(),
+                    }),
+                    format!("http://{addr}"),
+                    "127.0.0.1".into(),
+                );
+
+                let err = session
+                    .bearer(prompt)
+                    .await
+                    .expect_err("a refresh that was not served must fail");
+
+                assert!(
+                    matches!(err, IdentityError::Token(_)),
+                    "status {status}: {err:?}"
+                );
+                let stored = crate::store::load(&path).unwrap().expect("token file kept");
+                assert_eq!(stored.refresh_token.as_deref(), Some("r1"));
+                assert!(
+                    !called.load(Ordering::SeqCst),
+                    "status {status}: no sign-in for a fault that passes"
+                );
+                assert_eq!(posts.load(Ordering::SeqCst), 1);
+                handle.abort();
+            }
+        }
+    }
+
+    /// An identity provider that, like the real one, replaces the refresh
+    /// token each time it is used and refuses one already spent. It answers
+    /// slowly enough that two sessions started together overlap.
+    async fn serve_rotating_idp() -> (
+        std::net::SocketAddr,
+        Arc<AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let posts = Arc::new(AtomicUsize::new(0));
+        let posts_task = posts.clone();
+        let current = Arc::new(AtomicUsize::new(1));
+        let well_known = serde_json::json!({
+            "idp": {
+                "issuer": format!("http://{addr}"),
+                "authorization_endpoint": format!("http://{addr}/oauth/authorize"),
+                "token_endpoint": format!("http://{addr}/oauth/token"),
+            },
+            "kas": { "uri": "https://platform.arkavo.net" }
+        })
+        .to_string();
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let well_known = well_known.clone();
+                let posts_task = posts_task.clone();
+                let current = current.clone();
+                tokio::spawn(async move {
+                    let req = read_request(&mut stream).await;
+                    if !req.starts_with("POST ") {
+                        write_json(&mut stream, &well_known).await;
+                        return;
+                    }
+                    posts_task.fetch_add(1, Ordering::SeqCst);
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    let live = current.load(Ordering::SeqCst);
+                    let presented = format!("refresh_token=r{live}&");
+                    let spent = !req.contains(&presented)
+                        || current
+                            .compare_exchange(live, live + 1, Ordering::SeqCst, Ordering::SeqCst)
+                            .is_err();
+                    if spent {
+                        write_json_status(&mut stream, 400, r#"{"error":"invalid_grant"}"#).await;
+                    } else {
+                        let next = live + 1;
+                        let body = serde_json::json!({
+                            "access_token": format!("a{next}"),
+                            "refresh_token": format!("r{next}"),
+                            "expires_in": 3600,
+                        })
+                        .to_string();
+                        write_json(&mut stream, &body).await;
+                    }
+                });
+            }
+        });
+        (addr, posts, handle)
+    }
+
+    /// Regression: the token file had no lock, so two processes that found
+    /// the same stale tokens both presented the one refresh token. Identity
+    /// refuses the second, and the refused process then deleted the file the
+    /// first had just written. Two sessions on one file stand in for the two
+    /// processes: one refreshes, the other waits and uses what it wrote.
+    #[spec("IDS-023")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn sessions_sharing_a_token_file_spend_a_refresh_token_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("identity_token");
+        crate::store::save(
+            &StoredTokens {
+                access_token: "a1".into(),
+                refresh_token: Some("r1".into()),
+                expires_at: 1000,
+                scope: None,
+            },
+            &path,
+        )
+        .unwrap();
+        let (addr, posts, handle) = serve_rotating_idp().await;
+        let called = Arc::new(AtomicBool::new(false));
+        let make = || {
+            session(
+                path.clone(),
+                950,
+                Arc::new(FlagLauncher {
+                    called: called.clone(),
+                }),
+                format!("http://{addr}"),
+                "127.0.0.1".into(),
+            )
+        };
+        let (first, second) = (make(), make());
+
+        let (one, two) = tokio::join!(first.bearer(Prompt::Never), second.bearer(Prompt::Never));
+
+        assert_eq!(one.expect("first session"), "a2");
+        assert_eq!(two.expect("second session"), "a2");
+        assert_eq!(
+            posts.load(Ordering::SeqCst),
+            1,
+            "the refresh token must be presented once"
+        );
+        let stored = crate::store::load(&path).unwrap().expect("token file kept");
+        assert_eq!(stored.refresh_token.as_deref(), Some("r2"));
+        assert!(!called.load(Ordering::SeqCst));
+        handle.abort();
     }
 }

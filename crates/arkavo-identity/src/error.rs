@@ -20,6 +20,11 @@ pub enum IdentityError {
     Transport(String),
     #[error("{0}")]
     Token(String),
+    /// Identity answered a refresh with `invalid_grant`: the refresh token
+    /// is spent, expired or revoked, and only a new sign-in replaces it.
+    /// Every other refresh failure leaves the stored sign-in usable.
+    #[error("identity no longer accepts the stored sign-in: {0}")]
+    RefreshRejected(String),
     #[error("{0}")]
     Store(String),
     #[error("timed out waiting for Arkavo Creator")]
@@ -36,6 +41,7 @@ impl IdentityError {
             Self::TimedOut => "login required; timed out waiting for Arkavo Creator".to_string(),
             Self::AccessDenied => "access denied by user".to_string(),
             Self::UntrustedIdentityEndpoint(_) => "untrusted identity endpoint".to_string(),
+            Self::RefreshRejected(_) => "login required; run 'arkavo login'".to_string(),
             Self::Transport(e) | Self::Token(e) | Self::Store(e) => e.clone(),
         };
         format!("GGUFTDF_KAS_DENIED: {rest}")

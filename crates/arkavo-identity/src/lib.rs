@@ -25,5 +25,5 @@ pub use loopback::{
 };
 pub use pkce::Pkce;
 pub use session::{Clock, IdentitySession, Launcher, SessionConfig};
-pub use store::{StoredTokens, delete, load, save, token_path};
+pub use store::{StoredTokens, TokenLock, delete, load, lock, save, token_path};
 pub use token::{exchange_code, refresh};

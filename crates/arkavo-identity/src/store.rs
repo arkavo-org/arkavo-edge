@@ -1,9 +1,78 @@
 //! Persist OIDC tokens under the platform data directory at mode `0o600`.
 
 use crate::error::IdentityError;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// How long to wait for another process to finish with the token file.
+///
+/// A holder is at most one refresh: a discovery request and a token request,
+/// each bounded by the session's HTTP timeout. Past this the holder is stuck,
+/// and waiting longer would hang every command that needs a sign-in.
+const LOCK_WAIT: Duration = Duration::from_secs(90);
+
+/// The token file, held against every other process that takes this lock.
+///
+/// Identity replaces the refresh token each time it is used. Two processes
+/// that read the same one and both present it leave the slower with a
+/// refusal for a token the faster has already replaced, so reading the file,
+/// refreshing and writing the answer back happen under this lock as one
+/// step. It is released when the value is dropped, and by the operating
+/// system if the process dies first.
+#[derive(Debug)]
+pub struct TokenLock {
+    _file: File,
+}
+
+/// Take the lock for the token file at `path`, waiting up to 90 seconds.
+pub async fn lock(path: &Path) -> Result<TokenLock, IdentityError> {
+    lock_within(path, LOCK_WAIT).await
+}
+
+async fn lock_within(path: &Path, wait: Duration) -> Result<TokenLock, IdentityError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| IdentityError::Store(format!("create token dir: {e}")))?;
+    }
+    // A file beside the token file, not the token file itself: `save`
+    // replaces that one by rename, and a lock on a replaced file holds
+    // nothing. This one is never removed, so every process opens the same.
+    let lock_path = {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(".lock");
+        PathBuf::from(name)
+    };
+    let mut opts = OpenOptions::new();
+    opts.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let file = opts
+        .open(&lock_path)
+        .map_err(|e| IdentityError::Store(format!("open token lock: {e}")))?;
+
+    let deadline = Instant::now() + wait;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(TokenLock { _file: file }),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(TryLockError::WouldBlock) => {
+                return Err(IdentityError::Store(
+                    "another arkavo process is still using the stored sign-in; try again".into(),
+                ));
+            }
+            Err(TryLockError::Error(e)) => {
+                return Err(IdentityError::Store(format!("lock token file: {e}")));
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct StoredTokens {
@@ -127,6 +196,42 @@ mod tests {
         assert_eq!(loaded.refresh_token.as_deref(), Some("rtk"));
         delete(&path).unwrap();
         assert!(load(&path).unwrap().is_none());
+    }
+
+    /// The lock is what makes read, refresh and write-back one step across
+    /// processes: a second taker waits, gives up after its wait, and gets
+    /// the lock once the first lets go. It sits beside the token file and
+    /// never stands in for it.
+    #[spec("IDS-023")]
+    #[tokio::test]
+    #[allow(clippy::disallowed_methods)] // #[tokio::test] expands to Runtime::block_on
+    async fn the_token_lock_is_held_by_one_taker_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested").join("identity_token");
+        let short = Duration::from_millis(150);
+
+        let held = lock(&path).await.unwrap();
+        match lock_within(&path, short).await {
+            Err(IdentityError::Store(message)) => {
+                assert!(message.contains("another arkavo process"), "{message}");
+            }
+            other => panic!("a held lock must not be taken twice: {other:?}"),
+        }
+        drop(held);
+        let _again = lock_within(&path, short).await.unwrap();
+
+        assert!(
+            !path.exists(),
+            "taking the lock must not create a token file"
+        );
+        let lock_file = dir.path().join("nested").join("identity_token.lock");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&lock_file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        assert!(lock_file.exists());
     }
 
     #[spec("IDS-014")]

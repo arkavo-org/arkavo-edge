@@ -55,7 +55,7 @@ impl Launcher for CreatorStandIn {
         // the GET must not be awaited here.
         Box::pin(async move {
             tokio::spawn(async move {
-                let _ = reqwest::get(callback).await;
+                let _ = http_client().get(callback).send().await;
             });
             Ok(())
         })
@@ -130,6 +130,12 @@ async fn serve_idp_granting(access: &str, scope: &str) -> std::net::SocketAddr {
     addr
 }
 
+/// The product builds its clients through `arkavo-tls`, which is also what
+/// installs the TLS provider a bare `reqwest::Client` has none of.
+fn http_client() -> reqwest::Client {
+    arkavo_tls::http_client(Duration::from_secs(2)).expect("reqwest client")
+}
+
 fn session(
     addr: std::net::SocketAddr,
     token_path: std::path::PathBuf,
@@ -137,10 +143,7 @@ fn session(
     answer: &'static str,
 ) -> IdentitySession {
     IdentitySession::with_config(SessionConfig {
-        http: reqwest::Client::builder()
-            .timeout(Duration::from_secs(2))
-            .build()
-            .unwrap(),
+        http: http_client(),
         platform_url: format!("http://{addr}"),
         identity_host: "127.0.0.1".into(),
         token_path,
