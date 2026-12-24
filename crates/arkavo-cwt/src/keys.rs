@@ -6,7 +6,8 @@
 //! byte equality, never a recomputed thumbprint.
 
 use crate::{Claims, CwtError, VerifyOptions, verify::verify};
-use coset::{CborSerializable, CoseKeySet};
+use ciborium::Value;
+use coset::{AsCborValue, CoseKey};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
@@ -39,6 +40,12 @@ impl KeySet {
     /// verifier does not handle, and one such entry must not blind it to the
     /// ES256 keys alongside it.
     ///
+    /// That is why the array is decoded one entry at a time. The COSE decoder
+    /// refuses a key whose `kty` or `alg` it has no name for, and decoding the
+    /// array in one call would let a single such entry fail every key in it.
+    /// The array itself is still held to the whole body: anything that is not
+    /// one CBOR array, with nothing after it, is refused.
+    ///
     /// The body is as untrusted as a token is — it arrives over the network
     /// from an endpoint this crate does not control — and reaches the same
     /// recursive decoder, so the same nesting bound is applied to it first.
@@ -51,14 +58,25 @@ impl KeySet {
             CwtError::Cose(reason) => CwtError::KeySet(reason),
             other => CwtError::KeySet(other.to_string()),
         })?;
-        let set = CoseKeySet::from_slice(bytes).map_err(|e| CwtError::KeySet(e.to_string()))?;
-        let mut keys = Vec::with_capacity(set.0.len());
-        for key in &set.0 {
+        let mut rest = bytes;
+        let body: Value =
+            ciborium::from_reader(&mut rest).map_err(|e| CwtError::KeySet(e.to_string()))?;
+        if !rest.is_empty() {
+            return Err(CwtError::KeySet("data after the key set".into()));
+        }
+        let Value::Array(entries) = body else {
+            return Err(CwtError::KeySet("key set is not a CBOR array".into()));
+        };
+        let mut keys = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let Ok(key) = CoseKey::from_cbor_value(entry) else {
+                continue;
+            };
             if key.key_id.is_empty() {
                 continue;
             }
-            if let Ok(crate::VerifyingKey::P256(vk)) = crate::VerifyingKey::from_cose_key(key) {
-                keys.push((key.key_id.clone(), crate::VerifyingKey::P256(vk)));
+            if let Ok(crate::VerifyingKey::P256(vk)) = crate::VerifyingKey::from_cose_key(&key) {
+                keys.push((key.key_id, crate::VerifyingKey::P256(vk)));
             }
         }
         if keys.is_empty() {
@@ -267,7 +285,7 @@ impl CachedKeySet {
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
-    use coset::CoseKeyBuilder;
+    use coset::{CborSerializable, CoseKeyBuilder, CoseKeySet};
     use p256::ecdsa::SigningKey;
     use p256::elliptic_curve::Generate;
 
@@ -291,6 +309,121 @@ mod tests {
             point.x().expect("x coordinate").to_vec(),
             point.y().expect("y coordinate").to_vec(),
         )
+    }
+
+    /// A key-set entry as an issuer would publish a key this verifier has no
+    /// use for: an Algorithm Key Pair (`kty` 7) with the given `alg`.
+    fn akp_entry(alg: i64, kid: &[u8]) -> Value {
+        Value::Map(vec![
+            (Value::Integer(1.into()), Value::Integer(7.into())),
+            (Value::Integer(2.into()), Value::Bytes(kid.to_vec())),
+            (Value::Integer(3.into()), Value::Integer(alg.into())),
+            (Value::Integer((-1).into()), Value::Bytes(vec![0x5A; 1312])),
+        ])
+    }
+
+    /// The ES256 entry `cose_key_with` builds, as a bare value to place in a
+    /// hand-built array.
+    fn es256_entry() -> Value {
+        let (x, y) = valid_coordinates();
+        let mut rest = &cose_key_with(x, y)[..];
+        let Value::Array(mut entries) = ciborium::from_reader(&mut rest).expect("decode") else {
+            panic!("a key set is an array");
+        };
+        entries.remove(0)
+    }
+
+    fn encode(value: &Value) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        ciborium::into_writer(value, &mut bytes).expect("encode");
+        bytes
+    }
+
+    /// Regression test for a set refused whole over one entry: an entry the
+    /// COSE decoder cannot name, wherever it sits in the array, is passed
+    /// over and the ES256 key beside it is kept. `-61` is an `alg` with no
+    /// assignment, `99` a `kty` with none, and the last entry is not a
+    /// COSE_Key at all.
+    #[test]
+    fn from_cbor_skips_entries_it_cannot_decode() {
+        let unassigned_alg = akp_entry(-61, &[0xBB; 32]);
+        let unassigned_kty = Value::Map(vec![
+            (Value::Integer(1.into()), Value::Integer(99.into())),
+            (Value::Integer(2.into()), Value::Bytes(vec![0xCC; 32])),
+        ]);
+        let not_a_key = Value::Integer(7.into());
+
+        for others in [
+            vec![unassigned_alg.clone()],
+            vec![unassigned_kty.clone()],
+            vec![not_a_key.clone()],
+            vec![unassigned_alg, unassigned_kty, not_a_key],
+        ] {
+            let mut first = others.clone();
+            first.push(es256_entry());
+            let mut last = vec![es256_entry()];
+            last.extend(others);
+
+            for entries in [first, last] {
+                let keys = KeySet::from_cbor(&encode(&Value::Array(entries)))
+                    .expect("the ES256 key must survive the entries beside it");
+                assert!(keys.get(&[0xAA; 32]).is_some());
+                assert!(keys.get(&[0xBB; 32]).is_none());
+                assert!(keys.get(&[0xCC; 32]).is_none());
+            }
+        }
+    }
+
+    /// An ML-DSA key is one the decoder can name and this verifier does not
+    /// use: it is skipped, and never answers for its `kid`.
+    #[test]
+    fn from_cbor_skips_an_ml_dsa_key() {
+        let entries = vec![akp_entry(-48, &[0xBB; 32]), es256_entry()];
+        let keys = KeySet::from_cbor(&encode(&Value::Array(entries))).expect("parse");
+        assert!(keys.get(&[0xAA; 32]).is_some());
+        assert!(keys.get(&[0xBB; 32]).is_none());
+    }
+
+    /// Skipping entries must not turn a set with nothing usable into an
+    /// empty, accepted one.
+    #[test]
+    fn from_cbor_refuses_a_set_with_no_usable_key() {
+        for entries in [
+            vec![],
+            vec![akp_entry(-48, &[0xBB; 32])],
+            vec![akp_entry(-61, &[0xBB; 32])],
+        ] {
+            match KeySet::from_cbor(&encode(&Value::Array(entries))) {
+                Err(CwtError::KeySet(message)) => {
+                    assert!(message.contains("no usable"), "message: {message}");
+                }
+                Err(other) => panic!("expected CwtError::KeySet, got {other:?}"),
+                Ok(_) => panic!("a set with no ES256 key must be refused"),
+            }
+        }
+    }
+
+    /// Reading entry by entry leaves the body's own shape as strict as it
+    /// was: one array, and nothing after it.
+    #[test]
+    fn from_cbor_refuses_a_body_that_is_not_one_array() {
+        let (x, y) = valid_coordinates();
+        let mut trailing = cose_key_with(x, y);
+        trailing.push(0x00);
+        let bare_key = encode(&es256_entry());
+
+        for (body, expected) in [
+            (trailing, "data after the key set"),
+            (bare_key, "not a CBOR array"),
+        ] {
+            match KeySet::from_cbor(&body) {
+                Err(CwtError::KeySet(message)) => {
+                    assert!(message.contains(expected), "message: {message}");
+                }
+                Err(other) => panic!("expected CwtError::KeySet, got {other:?}"),
+                Ok(_) => panic!("expected a refusal: {expected}"),
+            }
+        }
     }
 
     #[test]
@@ -389,8 +522,8 @@ mod tests {
 
     /// A key set is decoded by the same recursive decoder a token is, and it
     /// comes from the same place: the network. Nesting that would exhaust a
-    /// worker's stack has to be refused before `CoseKeySet::from_slice` walks
-    /// it, not after.
+    /// worker's stack has to be refused before the decoder walks it, not
+    /// after.
     #[test]
     fn from_cbor_refuses_a_deeply_nested_key_set() {
         let mut deep = vec![0x81u8; 200];

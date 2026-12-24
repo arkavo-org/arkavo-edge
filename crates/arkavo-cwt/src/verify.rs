@@ -245,6 +245,34 @@ mod tests {
         CoseKeySet(keys).to_vec().expect("encode key set")
     }
 
+    /// `key_set_cbor` with one more entry placed at `index`: a key of type
+    /// Algorithm Key Pair (`kty` 7) under `alg`, which this verifier never
+    /// uses.
+    fn key_set_cbor_with_akp(
+        entries: &[(&[u8], VerifyingKey)],
+        alg: i64,
+        akp_kid: &[u8],
+        index: usize,
+    ) -> Vec<u8> {
+        let mut rest = &key_set_cbor(entries)[..];
+        let Value::Array(mut keys) = ciborium::from_reader(&mut rest).expect("decode key set")
+        else {
+            panic!("a key set is an array");
+        };
+        keys.insert(
+            index,
+            Value::Map(vec![
+                (Value::Integer(1.into()), Value::Integer(7.into())),
+                (Value::Integer(2.into()), Value::Bytes(akp_kid.to_vec())),
+                (Value::Integer(3.into()), Value::Integer(alg.into())),
+                (Value::Integer((-1).into()), Value::Bytes(vec![0x5A; 1312])),
+            ]),
+        );
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&Value::Array(keys), &mut bytes).expect("encode key set");
+        bytes
+    }
+
     fn opts(aud: &str) -> VerifyOptions<'_> {
         VerifyOptions {
             expected_iss: ISS,
@@ -285,6 +313,68 @@ mod tests {
         // The same bytes without the tag-61 prefix are equally acceptable.
         let untagged = mint(&signer, &kid, &["arkavo-kas"], NOW + 600, false);
         assert!(verify(&untagged, &keys, &opts("arkavo-kas")).is_ok());
+    }
+
+    /// Regression test: a key published beside today's ES256 key, under an
+    /// algorithm the COSE decoder has no name for (`-61`, unassigned) or one
+    /// this verifier does not use (`-48`, ML-DSA-44), must leave ES256 tokens
+    /// verifying. The other key never verifies anything: a token naming its
+    /// `kid` finds no key.
+    #[test]
+    fn es256_token_verifies_beside_a_key_for_another_algorithm() {
+        let signer = new_key();
+        let kid = [0x11u8; 32];
+        let other_kid = [0x22u8; 32];
+        let token = mint(&signer, &kid, &["arkavo-kas"], NOW + 600, true);
+        let names_other_key = mint(&signer, &other_kid, &["arkavo-kas"], NOW + 600, true);
+
+        for alg in [-48, -61] {
+            for index in [0, 1] {
+                let body = key_set_cbor_with_akp(
+                    &[(&kid, *signer.verifying_key())],
+                    alg,
+                    &other_kid,
+                    index,
+                );
+                let keys = KeySet::from_cbor(&body)
+                    .unwrap_or_else(|e| panic!("alg {alg} at {index}: {e:?}"));
+
+                let claims = verify(&token, &keys, &opts("arkavo-kas"))
+                    .unwrap_or_else(|e| panic!("alg {alg} at {index}: {e:?}"));
+                assert_eq!(claims.sub, "did:key:zAgentUnderTest");
+                assert!(matches!(
+                    verify(&names_other_key, &keys, &opts("arkavo-kas")),
+                    Err(CwtError::UnknownKid(_))
+                ));
+            }
+        }
+    }
+
+    /// The cached set meets the same body over the network: a first fetch
+    /// that finds such a key in the set still yields a working verifier.
+    #[tokio::test]
+    async fn cached_key_set_loads_a_set_holding_a_key_for_another_algorithm() {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let signer = new_key();
+        let kid = [0x11u8; 32];
+        let body = key_set_cbor_with_akp(&[(&kid, *signer.verifying_key())], -61, &[0x22; 32], 0);
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/.well-known/cose-keys"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .mount(&server)
+            .await;
+
+        let url = format!("{}/.well-known/cose-keys", server.uri());
+        let cached = CachedKeySet::new(url, Duration::from_secs(300));
+        let token = mint(&signer, &kid, &["arkavo-kas"], NOW + 600, true);
+        cached
+            .verify(&token, &opts("arkavo-kas"))
+            .await
+            .expect("a cold start must load the ES256 key");
     }
 
     #[test]
