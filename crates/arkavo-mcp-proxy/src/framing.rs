@@ -53,10 +53,10 @@ pub async fn read_line<R: AsyncBufRead + Unpin>(reader: &mut R) -> std::io::Resu
         let take = newline.unwrap_or(available.len());
         if !discarding {
             if buffered.len() + take > MAX_LINE_BYTES {
-                // Past the cap: keep nothing, and read on only far enough to
-                // find where this message ends.
+                // Past the cap: keep nothing, not even the allocation, and
+                // read on only far enough to find where this message ends.
                 discarding = true;
-                buffered = Vec::new();
+                drop(std::mem::take(&mut buffered));
             } else {
                 buffered.extend_from_slice(&available[..take]);
             }

@@ -1119,7 +1119,10 @@ int main(int argc, char * argv[]) {
 
     /// * `device_id` - The simulator device ID
     /// * `target_app_bundle_id` - Optional bundle ID of the app to test
-    #[deprecated(note = "Use launch_test_host instead to avoid paradigm mixing")]
+    #[deprecated(
+        since = "0.5.0",
+        note = "Use launch_test_host instead to avoid paradigm mixing"
+    )]
     pub fn run_tests(&self, device_id: &str, target_app_bundle_id: Option<&str>) -> Result<()> {
         eprintln!("[XCTestCompiler] Running tests on device: {device_id}");
         eprintln!(

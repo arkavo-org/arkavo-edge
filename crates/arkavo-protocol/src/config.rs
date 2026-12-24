@@ -248,7 +248,10 @@ impl A2aConfig {
     }
 
     /// DEPRECATED: Legacy environment loading method - use from_secure_config instead
-    #[deprecated(note = "Use from_secure_config instead for better security")]
+    #[deprecated(
+        since = "0.23.2",
+        note = "Use from_secure_config instead for better security"
+    )]
     pub fn from_environment() -> Self {
         warn!(
             "Using deprecated from_environment method - consider migrating to from_secure_config"
@@ -383,7 +386,10 @@ impl ConfigManager {
     }
 
     /// DEPRECATED: Use from_secure_config instead
-    #[deprecated(note = "Use from_secure_config instead for better security")]
+    #[deprecated(
+        since = "0.23.2",
+        note = "Use from_secure_config instead for better security"
+    )]
     pub fn from_environment() -> Self {
         #[allow(deprecated)]
         Self::new(A2aConfig::from_environment())
@@ -416,7 +422,10 @@ impl ConfigManager {
     }
 
     /// DEPRECATED: Use reload_from_secure_config instead
-    #[deprecated(note = "Use reload_from_secure_config instead for better security")]
+    #[deprecated(
+        since = "0.23.2",
+        note = "Use reload_from_secure_config instead for better security"
+    )]
     pub fn reload_from_environment(&mut self) {
         warn!("Using deprecated reload_from_environment method");
         #[allow(deprecated)]
