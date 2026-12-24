@@ -74,14 +74,14 @@ impl ResponseJudge {
 
     /// Legacy: Create judge with gemma-270m (falls back to any available model)
     #[cfg(feature = "llama-cpp")]
-    #[deprecated(note = "Use new_local() instead")]
+    #[deprecated(since = "0.48.0", note = "Use new_local() instead")]
     pub async fn new_gemma_270m() -> crate::Result<Self> {
         Self::new_local().await
     }
 
     /// Legacy: Create judge with gemma-4b (falls back to any available model)
     #[cfg(feature = "llama-cpp")]
-    #[deprecated(note = "Use new_local() instead")]
+    #[deprecated(since = "0.48.0", note = "Use new_local() instead")]
     pub async fn new_gemma_4b() -> crate::Result<Self> {
         Self::new_local().await
     }

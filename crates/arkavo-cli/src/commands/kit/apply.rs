@@ -298,7 +298,7 @@ async fn call(
         A2aResponse::Error { error, .. } if error.code == REFUSAL_CODE => Err(error
             .data
             .and_then(|data| serde_json::from_value::<Refusal>(data).ok())
-            .map_or_else(|| Failure::Unreachable(error.message), Failure::Refused)),
+            .map_or(Failure::Unreachable(error.message), Failure::Refused)),
         // jsonrpsee's own answer for a method the server does not have.
         A2aResponse::Error { error, .. }
             if error.code == -32601 && error.message == "Method not found" =>
