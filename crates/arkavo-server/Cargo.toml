@@ -133,7 +133,7 @@ demo = ["clap", "tracing-subscriber"]
 stub_handlers = []
 mdns = ["if-addrs"]
 metrics = ["dep:metrics", "metrics-exporter-prometheus"]
-kas = ["dep:arkavo-tdf", "arkavo-router/tdf-encrypt", "arkavo-protocol/kas"]
+kas = ["dep:arkavo-tdf", "arkavo-tdf/opentdf", "arkavo-router/tdf-encrypt", "arkavo-protocol/kas"]
 iroh = []
 # Agent-loop SwarmKit apply tool. Off by default because it pulls the whole
 # orchestrator, GitHub and swarmkit-runtime stack for one tool; a server that is

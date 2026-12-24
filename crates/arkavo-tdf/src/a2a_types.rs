@@ -30,6 +30,17 @@ pub struct KasRewrapRequest {
 
     /// Client's public key in PEM format for rewrapping
     pub client_public_key: String,
+
+    /// How `wrapped_key` is wrapped, as the manifest's key access object
+    /// states it. Absent for a key wrapped to the KAS's EC P-256 key;
+    /// `mlkem-wrapped` for one wrapped to its ML-KEM-1024 key, which is
+    /// released only under an ML-KEM-1024 `client_public_key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_type: Option<String>,
+
+    /// The KAS key the manifest names, when it names one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kid: Option<String>,
 }
 
 /// Response containing the rewrapped key for the client.
@@ -154,6 +165,8 @@ mod tests {
             delegation_token: "ntdf-token-chain".to_string(),
             client_public_key: "-----BEGIN PUBLIC KEY-----\nMIIB...\n-----END PUBLIC KEY-----"
                 .to_string(),
+            key_type: None,
+            kid: None,
         };
 
         let json = serde_json::to_string(&request).unwrap();

@@ -24,9 +24,17 @@ const TDF_MANIFEST: &str = "application/json";
 pub struct TdfShareTool {
     schema: ToolSchema,
     iroh_node: Option<Arc<IrohNode>>,
+    kas_url: String,
 }
 
 impl TdfShareTool {
+    /// Seal to `kas_url` instead of the configured KAS.
+    #[must_use]
+    pub fn with_kas_url(mut self, kas_url: impl Into<String>) -> Self {
+        self.kas_url = kas_url.into();
+        self
+    }
+
     pub fn new(iroh_node: Option<Arc<IrohNode>>) -> Self {
         Self {
             schema: ToolSchema {
@@ -54,17 +62,13 @@ impl TdfShareTool {
                             "items": { "type": "string" },
                             "description": "Attribute values for access control",
                             "default": ["internal"]
-                        },
-                        "kas_url": {
-                            "type": "string",
-                            "description": "KAS URL for key wrapping",
-                            "default": crate::tdf::DEFAULT_KAS_URL
                         }
                     },
                     "required": ["input_path"]
                 }),
             },
             iroh_node,
+            kas_url: crate::tdf::configured_kas_url(),
         }
     }
 }
@@ -100,9 +104,8 @@ impl Tool for TdfShareTool {
             .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
             .unwrap_or_else(|| vec!["internal"]);
 
-        let kas_url = args["kas_url"]
-            .as_str()
-            .unwrap_or(crate::tdf::DEFAULT_KAS_URL);
+        crate::tdf::refuse_another_kas(&args, &self.kas_url)?;
+        let kas_url = self.kas_url.as_str();
 
         // Read input file
         let plaintext = tokio::fs::read(input_path)
@@ -287,6 +290,31 @@ mod tests {
         assert!(schema.description.contains("Fetch"));
     }
 
+    /// Who can open a share follows from the KAS it is sealed to, so a call
+    /// cannot name one: the argument is not offered, and a call that sends
+    /// it anyway is refused before the file is read.
+    #[spec("TDF-013")]
+    #[tokio::test]
+    async fn a_share_call_cannot_choose_the_kas() {
+        let temp_dir = tempfile::TempDir::new().unwrap();
+        let input_path = temp_dir.path().join("secret.txt");
+        std::fs::write(&input_path, b"data").unwrap();
+        let tool = TdfShareTool::new(None).with_kas_url("https://kas.example.com");
+
+        assert!(tool.schema().parameters["properties"]["kas_url"].is_null());
+
+        let refused = tool
+            .execute(json!({
+                "input_path": input_path.to_str().unwrap(),
+                "kas_url": "https://elsewhere.example.com"
+            }))
+            .await;
+        assert!(
+            matches!(refused, Err(crate::ToolError::PolicyDenied(_))),
+            "{refused:?}"
+        );
+    }
+
     #[tokio::test]
     async fn test_share_missing_input() {
         let tool = TdfShareTool::new(None);
@@ -338,14 +366,13 @@ mod tests {
 
         // Share: encrypt + stage
         let node = IrohNode::memory().await.unwrap();
-        let share_tool = TdfShareTool::new(Some(node.clone()));
-
         let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
         let kas_server = kas.serve().await;
+        let share_tool = TdfShareTool::new(Some(node.clone())).with_kas_url(kas_server.uri());
+
         let share_result = share_tool
             .execute(json!({
-                "input_path": input_path.to_str().unwrap(),
-                "kas_url": kas_server.uri()
+                "input_path": input_path.to_str().unwrap()
             }))
             .await
             .unwrap();
@@ -399,7 +426,11 @@ mod tests {
             .await
             .unwrap();
         let node = IrohNode::memory().await.unwrap();
+        let kas_server = arkavo_tdf::testing_kas::TestKasKey::generate()
+            .serve()
+            .await;
         let share_result = TdfShareTool::new(Some(node.clone()))
+            .with_kas_url(kas_server.uri())
             .execute(json!({"input_path": input_path.to_str().unwrap()}))
             .await
             .unwrap();

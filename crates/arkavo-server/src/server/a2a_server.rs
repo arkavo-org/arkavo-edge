@@ -558,21 +558,22 @@ impl A2aServer {
                 // Wire TDF audit encryption from SwarmKit runtime.kas
                 #[cfg(feature = "kas")]
                 let router = if let Some(ref kas) = agent_config.kas {
-                    if kas.enabled {
-                        // Each agent is its own KAS -- use local endpoint, not cloud SaaS
-                        let local_kas_url = self.configured_endpoint();
+                    // Each agent is its own KAS -- records are sealed to its own
+                    // ML-KEM-1024 key, not to a cloud service's.
+                    let audit_key = if kas.enabled {
+                        Self::audit_wrap_key()
+                    } else {
+                        None
+                    };
+                    if let Some(audit_key) = audit_key {
                         let tdf_config = arkavo_router::TdfAuditConfig {
-                            kas_url: local_kas_url,
+                            kas_url: self.configured_endpoint(),
                             agent_id: agent_config
                                 .name
                                 .clone()
                                 .unwrap_or_else(|| "unknown-agent".to_string()),
-                            key_id: kas
-                                .key_id
-                                .clone()
-                                .unwrap_or_else(|| "kas-key-1".to_string()),
                         };
-                        let encryptor = arkavo_router::MessageEncryptor::new(tdf_config);
+                        let encryptor = arkavo_router::MessageEncryptor::new(tdf_config, audit_key);
                         info!("TDF audit encryption enabled for cloud-bound prompts");
                         let router = router.with_tdf_encryptor(encryptor);
                         if let Some(store) = Self::create_tdf_audit_store().await {
@@ -673,6 +674,23 @@ impl A2aServer {
             Ok(store) => Some(store),
             Err(e) => {
                 tracing::warn!("Advisor persistence unavailable: {e}");
+                None
+            }
+        }
+    }
+
+    /// The public half of this agent's KAS ML-KEM-1024 key, for sealing
+    /// audit records. Without it no record could be opened later, so audit
+    /// encryption stays off and the reason is logged.
+    #[cfg(feature = "kas")]
+    fn audit_wrap_key() -> Option<arkavo_tdf::KasWrapKey> {
+        let wrap_key = super::handlers::kas::load_or_create_mlkem_key().and_then(|key| {
+            arkavo_tdf::KasWrapKey::new(key.kid(), key.public_key_pem()).map_err(|e| e.to_string())
+        });
+        match wrap_key {
+            Ok(wrap_key) => Some(wrap_key),
+            Err(e) => {
+                warn!("TDF audit encryption is off: the KAS ML-KEM-1024 key is unavailable: {e}");
                 None
             }
         }
@@ -1379,6 +1397,13 @@ impl A2aServer {
                 };
                 let mut handler = KasA2aHandler::new(trusted_roots, kas_config);
                 handler.set_keypair(arkavo_tdf::KasKeypair::generate());
+                match super::handlers::kas::load_or_create_mlkem_key() {
+                    Ok(key) => handler.set_mlkem_key(key),
+                    Err(e) => warn!(
+                        "KAS has no ML-KEM-1024 key, so it serves none and opens no \
+                         mlkem-wrapped key: {e}"
+                    ),
+                }
                 Some(Arc::new(handler))
             },
             #[cfg(feature = "kas")]

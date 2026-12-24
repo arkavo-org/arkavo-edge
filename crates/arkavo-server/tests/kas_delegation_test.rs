@@ -175,6 +175,8 @@ fn make_rewrap_request(delegation_token: String, kas: &KasKeypair) -> KasRewrapR
         policy,
         delegation_token,
         client_public_key: client_key.public_key_base64(),
+        key_type: None,
+        kid: None,
     }
 }
 

@@ -82,7 +82,10 @@ pub use kas_client::{
 
 // Re-export A2A KAS types when feature is enabled
 #[cfg(feature = "a2a")]
-pub use a2a_handler::{KasA2aConfig, KasA2aHandler, KasError, KasKeypair};
+pub use a2a_handler::{
+    KasA2aConfig, KasA2aHandler, KasError, KasKeypair, KasMlKemKey, MLKEM_1024_ALGORITHM,
+    MLKEM_WRAPPED_KEY_TYPE,
+};
 #[cfg(feature = "a2a")]
 pub use a2a_types::{
     KasPublicKeyRequest, KasPublicKeyResponse, KasRewrapRequest, KasRewrapResponse, TdfOffer,

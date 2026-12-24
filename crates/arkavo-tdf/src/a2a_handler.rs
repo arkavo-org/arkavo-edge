@@ -15,7 +15,10 @@ use sha2::Sha256;
 use thiserror::Error;
 use zeroize::Zeroizing;
 
+mod mlkem;
 mod policy_binding;
+
+pub use mlkem::{KasMlKemKey, MLKEM_1024_ALGORITHM, MLKEM_WRAPPED_KEY_TYPE};
 
 use crate::a2a_types::{
     KasPublicKeyRequest, KasPublicKeyResponse, KasRewrapRequest, KasRewrapResponse,
@@ -54,6 +57,10 @@ pub enum KasError {
     /// KAS keypair not configured
     #[error("KAS keypair not configured")]
     KeypairNotConfigured,
+
+    /// The request names a KAS key this agent does not hold
+    #[error("Unknown KAS key: {0}")]
+    UnknownKey(String),
 
     /// Invalid key format
     #[error("Invalid key format: {0}")]
@@ -218,6 +225,7 @@ pub struct KasA2aHandler {
     verifier: DelegationVerifier,
     abac: AbacEvaluator,
     keypair: Option<KasKeypair>,
+    mlkem_key: Option<KasMlKemKey>,
     config: KasA2aConfig,
 }
 
@@ -228,16 +236,18 @@ impl KasA2aHandler {
             verifier: DelegationVerifier::new(trusted_roots),
             abac: AbacEvaluator::new(),
             keypair: None,
+            mlkem_key: None,
             config,
         }
     }
 
-    /// Create a handler with default configuration and a generated keypair.
+    /// Create a handler with default configuration and generated keypairs.
     pub fn with_defaults() -> Self {
         Self {
             verifier: DelegationVerifier::empty(),
             abac: AbacEvaluator::new(),
             keypair: Some(KasKeypair::generate()),
+            mlkem_key: KasMlKemKey::generate().ok(),
             config: KasA2aConfig::default(),
         }
     }
@@ -245,6 +255,11 @@ impl KasA2aHandler {
     /// Set the KAS keypair for rewrap operations.
     pub fn set_keypair(&mut self, keypair: KasKeypair) {
         self.keypair = Some(keypair);
+    }
+
+    /// Set the ML-KEM-1024 key new seals are wrapped to.
+    pub fn set_mlkem_key(&mut self, key: KasMlKemKey) {
+        self.mlkem_key = Some(key);
     }
 
     /// Add a trusted root to the delegation verifier.
@@ -258,8 +273,9 @@ impl KasA2aHandler {
     /// 1. Parse and verify the delegation token chain
     /// 2. Extract entitlements from the verified chain
     /// 3. Decode and parse the TDF policy
-    /// 4. Verify the policy binding against the unwrapped DEK, so the policy
-    ///    the decision uses is the one the data was sealed with
+    /// 4. Recover the DEK with the key the request's `key_type` names, and
+    ///    verify the policy binding against it, so the policy the decision
+    ///    uses is the one the data was sealed with
     /// 5. Evaluate the policy's dissemination list against the caller and its
     ///    attributes against the entitlements
     /// 6. Rewrap the key for the client's public key
@@ -279,29 +295,69 @@ impl KasA2aHandler {
         // 2. Decode policy from base64 JSON
         let policy = self.decode_policy(&request.policy)?;
 
-        // 3. Verify the policy binding before the policy decides anything
-        let keypair = self
-            .keypair
-            .as_ref()
-            .ok_or(KasError::KeypairNotConfigured)?;
-        let dek = keypair.unwrap_dek(&request.wrapped_key)?;
-        policy_binding::verify(&request.policy_binding, &request.policy, dek.as_ref())?;
-
-        // 4. Evaluate ABAC policy for the subject the delegation verified
-        let decision = self
-            .abac
-            .evaluate(caller_did, &entitlements, &policy)
-            .map_err(|e| KasError::Abac(e.to_string()))?;
-
-        if decision != Decision::Permit {
-            return Err(KasError::AccessDenied);
-        }
-
-        // 5. Rewrap the key for the client
-        let entity_wrapped_key =
-            keypair.rewrap(&request.wrapped_key, &request.client_public_key)?;
+        // 3. Recover the DEK, authorize against it, then rewrap for the client
+        let entity_wrapped_key = match request.key_type.as_deref() {
+            None => {
+                let keypair = self
+                    .keypair
+                    .as_ref()
+                    .ok_or(KasError::KeypairNotConfigured)?;
+                let dek = keypair.unwrap_dek(&request.wrapped_key)?;
+                self.authorize(&request, caller_did, &entitlements, &policy, dek.as_ref())?;
+                keypair.rewrap(&request.wrapped_key, &request.client_public_key)?
+            }
+            Some(MLKEM_WRAPPED_KEY_TYPE) => {
+                let key = self.mlkem_key_for(request.kid.as_deref())?;
+                mlkem::require_mlkem_1024_session_key(&request.client_public_key)?;
+                let dek = key.unwrap_dek(&request.wrapped_key)?;
+                self.authorize(&request, caller_did, &entitlements, &policy, &dek)?;
+                mlkem::rewrap_for_client(&dek, &request.client_public_key)?
+            }
+            Some(other) => {
+                return Err(KasError::InvalidKeyFormat(format!(
+                    "Unsupported key type: {other}"
+                )));
+            }
+        };
 
         Ok(KasRewrapResponse { entity_wrapped_key })
+    }
+
+    /// Verify the policy binding before the policy decides anything, then
+    /// evaluate the policy for the subject the delegation verified.
+    fn authorize(
+        &self,
+        request: &KasRewrapRequest,
+        caller_did: &str,
+        entitlements: &[String],
+        policy: &Policy,
+        dek: &[u8],
+    ) -> Result<(), KasError> {
+        policy_binding::verify(&request.policy_binding, &request.policy, dek)?;
+
+        let decision = self
+            .abac
+            .evaluate(caller_did, entitlements, policy)
+            .map_err(|e| KasError::Abac(e.to_string()))?;
+        if decision == Decision::Permit {
+            Ok(())
+        } else {
+            Err(KasError::AccessDenied)
+        }
+    }
+
+    /// The ML-KEM key a request means. A request that names a key id gets
+    /// that key or nothing: opening with another key would only fail later,
+    /// with an error that hides the cause.
+    fn mlkem_key_for(&self, kid: Option<&str>) -> Result<&KasMlKemKey, KasError> {
+        let key = self
+            .mlkem_key
+            .as_ref()
+            .ok_or(KasError::KeypairNotConfigured)?;
+        match kid {
+            Some(kid) if kid != key.kid() => Err(KasError::UnknownKey(kid.to_string())),
+            _ => Ok(key),
+        }
     }
 
     /// Handle a kas.publicKey request.
@@ -311,6 +367,18 @@ impl KasA2aHandler {
         &self,
         request: KasPublicKeyRequest,
     ) -> Result<KasPublicKeyResponse, KasError> {
+        if request.algorithm.as_deref() == Some(MLKEM_1024_ALGORITHM) {
+            let key = self
+                .mlkem_key
+                .as_ref()
+                .ok_or(KasError::KeypairNotConfigured)?;
+            return Ok(KasPublicKeyResponse {
+                public_key: key.public_key_pem().to_string(),
+                key_id: key.kid().to_string(),
+                algorithm: MLKEM_1024_ALGORITHM.to_string(),
+            });
+        }
+
         let keypair = self
             .keypair
             .as_ref()
@@ -321,7 +389,7 @@ impl KasA2aHandler {
             && requested_alg != &self.config.algorithm
         {
             return Err(KasError::InvalidKeyFormat(format!(
-                "Unsupported algorithm: {requested_alg} (only {} supported)",
+                "Unsupported algorithm: {requested_alg} (only {} and {MLKEM_1024_ALGORITHM} supported)",
                 self.config.algorithm
             )));
         }
@@ -408,6 +476,8 @@ mod tests {
     struct Fixture {
         handler: KasA2aHandler,
         kas_public: KasEcPublicKey,
+        mlkem_public_pem: String,
+        mlkem_kid: String,
         caller_did: String,
         token_json: String,
     }
@@ -439,10 +509,16 @@ mod tests {
             KasA2aConfig::default(),
         );
         handler.set_keypair(keypair);
+        let mlkem_key = KasMlKemKey::generate().unwrap();
+        let mlkem_public_pem = mlkem_key.public_key_pem().to_string();
+        let mlkem_kid = mlkem_key.kid().to_string();
+        handler.set_mlkem_key(mlkem_key);
 
         Fixture {
             handler,
             kas_public,
+            mlkem_public_pem,
+            mlkem_kid,
             caller_did,
             token_json: token.to_json().unwrap(),
         }
@@ -498,6 +574,8 @@ mod tests {
             policy,
             delegation_token: f.token_json.clone(),
             client_public_key: client.public_key_base64(),
+            key_type: None,
+            kid: None,
         }
     }
 
@@ -720,6 +798,198 @@ mod tests {
             open(&response.entity_wrapped_key, &client, &f.kas_public),
             dek
         );
+    }
+
+    /// A payload key wrapped to the KAS's ML-KEM-1024 key the way a writer
+    /// wraps it, and the rewrap request a reader holding `client` sends.
+    fn mlkem_request(
+        f: &Fixture,
+        policy: String,
+        client_public_key: String,
+    ) -> (KasRewrapRequest, [u8; 32]) {
+        let dek = [7u8; 32];
+        let wrapped_key = opentdf_crypto::wrap_key_with_mlkem(&f.mlkem_public_pem, &dek).unwrap();
+        let request = KasRewrapRequest {
+            wrapped_key,
+            policy_binding: spec_binding(&dek, &policy),
+            policy,
+            delegation_token: f.token_json.clone(),
+            client_public_key,
+            key_type: Some(MLKEM_WRAPPED_KEY_TYPE.to_string()),
+            kid: Some(f.mlkem_kid.clone()),
+        };
+        (request, dek)
+    }
+
+    fn mlkem_client(level: opentdf_crypto::MlKemLevel) -> opentdf_kas::KasMlKemKeypair {
+        opentdf_kas::KasMlKemKeypair::generate(level).unwrap()
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn public_key_serves_the_mlkem_1024_key_when_asked_for_it() {
+        let f = fixture(&[ADMIN]);
+
+        let response = f
+            .handler
+            .handle_public_key(KasPublicKeyRequest {
+                algorithm: Some(MLKEM_1024_ALGORITHM.to_string()),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(response.algorithm, "mlkem:1024");
+        assert_eq!(response.key_id, f.mlkem_kid);
+        assert_eq!(response.public_key, f.mlkem_public_pem);
+        assert_eq!(
+            opentdf_kas::client_public_key_level(&response.public_key),
+            Some(opentdf_crypto::MlKemLevel::Kem1024)
+        );
+
+        // A caller that names no algorithm still gets the EC key.
+        let unnamed = f
+            .handler
+            .handle_public_key(KasPublicKeyRequest::default())
+            .await
+            .unwrap();
+        assert_eq!(unnamed.algorithm, "ec:secp256r1");
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_releases_an_mlkem_wrapped_dek_under_an_mlkem_1024_session_key() {
+        let f = fixture(&[ADMIN]);
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+        let (request, dek) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+
+        let response = f
+            .handler
+            .handle_rewrap(request, &f.caller_did)
+            .await
+            .unwrap();
+
+        let rewrapped = general_purpose::STANDARD
+            .decode(&response.entity_wrapped_key)
+            .unwrap();
+        let opened = opentdf_kas::mlkem_unwrap(&rewrapped, &client).unwrap();
+        assert_eq!(opened.as_slice(), dek);
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_refuses_to_release_an_mlkem_wrapped_dek_under_another_kind_of_key() {
+        let f = fixture(&[ADMIN]);
+        let smaller = mlkem_client(opentdf_crypto::MlKemLevel::Kem768);
+        let classical = KasEcKeypair::generate().public_key_base64();
+
+        for session_key in [smaller.public_key_pem().to_string(), classical] {
+            let (request, _) = mlkem_request(&f, policy_requiring("admin"), session_key);
+            let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+            assert!(
+                matches!(result, Err(KasError::InvalidKeyFormat(_))),
+                "{result:?}"
+            );
+        }
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_refuses_an_mlkem_request_for_a_key_this_kas_does_not_hold() {
+        let f = fixture(&[ADMIN]);
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+        let (mut request, _) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+        request.kid = Some("mlkem1024-0000000000000000".to_string());
+
+        let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+        assert!(matches!(result, Err(KasError::UnknownKey(_))), "{result:?}");
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_checks_binding_and_entitlement_for_an_mlkem_wrapped_dek() {
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+
+        // The policy is swapped for one the caller satisfies; the binding
+        // was made over the policy the data was sealed with.
+        let f = fixture(&[ADMIN]);
+        let (mut swapped, _) = mlkem_request(
+            &f,
+            policy_requiring("owner"),
+            client.public_key_pem().to_string(),
+        );
+        swapped.policy = policy_requiring("admin");
+        let result = f.handler.handle_rewrap(swapped, &f.caller_did).await;
+        assert!(
+            matches!(result, Err(KasError::PolicyBindingInvalid(_))),
+            "{result:?}"
+        );
+
+        // A valid binding still needs the entitlement.
+        let f = fixture(&[]);
+        let (request, _) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+        let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+        assert!(matches!(result, Err(KasError::AccessDenied)), "{result:?}");
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_refuses_a_key_type_it_does_not_know() {
+        let f = fixture(&[ADMIN]);
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+        let (mut request, _) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+        request.key_type = Some("wrapped".to_string());
+
+        let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+        assert!(
+            matches!(result, Err(KasError::InvalidKeyFormat(_))),
+            "{result:?}"
+        );
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn a_kas_with_no_mlkem_key_says_so() {
+        let mut handler = KasA2aHandler::new(vec![], KasA2aConfig::default());
+        handler.set_keypair(KasKeypair::generate());
+
+        let result = handler
+            .handle_public_key(KasPublicKeyRequest {
+                algorithm: Some(MLKEM_1024_ALGORITHM.to_string()),
+            })
+            .await;
+        assert!(matches!(result, Err(KasError::KeypairNotConfigured)));
+    }
+
+    #[spec("TDF-014")]
+    #[test]
+    fn an_mlkem_key_keeps_its_id_across_a_reload_and_differs_from_another_key() {
+        let key = KasMlKemKey::generate().unwrap();
+        let reloaded = KasMlKemKey::from_private_key_bytes(key.private_key_bytes()).unwrap();
+        assert_eq!(reloaded.kid(), key.kid());
+        assert_eq!(reloaded.public_key_pem(), key.public_key_pem());
+        assert!(key.kid().starts_with("mlkem1024-"));
+
+        assert_ne!(KasMlKemKey::generate().unwrap().kid(), key.kid());
+        assert!(matches!(
+            KasMlKemKey::from_private_key_bytes(&[0u8; 32]),
+            Err(KasError::InvalidKeyFormat(_))
+        ));
     }
 
     #[spec("TDFS-011")]

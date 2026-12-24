@@ -42,9 +42,10 @@ sha2 = { workspace = true, optional = true }
 hex = { workspace = true, optional = true }
 zeroize = { version = "1.8", optional = true }
 
-# A KAS for tests (optional, `testing-kas`): its ML-KEM keypair and the local
-# server that serves the public key
+# A KAS for tests (optional, `testing-kas`): the local server that serves
+# its public key
 wiremock = { version = "0.6", optional = true }
+# Names the ML-KEM parameter set of a KAS keypair (`a2a`, `testing-kas`)
 opentdf-crypto = { workspace = true, optional = true }
 
 [dev-dependencies]
@@ -66,7 +67,9 @@ testing-kas = ["testing", "opentdf", "dep:wiremock", "dep:opentdf-kas", "opentdf
 # so this brings the KAS key fetch and the TLS policy its client uses.
 opentdf = ["dep:opentdf", "opentdf/kas-client", "dep:reqwest", "dep:arkavo-tls"]
 kas = ["opentdf", "opentdf/kas", "dep:reqwest", "dep:arkavo-tls"]  # KAS client support
-a2a = ["dep:arkavo-crypto", "dep:opentdf-kas", "dep:schemars", "dep:hkdf", "dep:hmac", "dep:sha2", "dep:hex", "dep:zeroize"]  # A2A KAS capability over JSON-RPC
+# A2A KAS capability over JSON-RPC. The agent KAS holds an ML-KEM-1024 key
+# beside its EC P-256 one, hence opentdf-kas's `mlkem` and the level type.
+a2a = ["dep:arkavo-crypto", "dep:opentdf-kas", "opentdf-kas/mlkem", "dep:opentdf-crypto", "dep:schemars", "dep:hkdf", "dep:hmac", "dep:sha2", "dep:hex", "dep:zeroize"]
 
 [lints]
 workspace = true

@@ -141,7 +141,7 @@ components:
     module: arkavo_tdf
     description: Trusted Data Format encryption and policy enforcement
     criticality: critical
-    scenario_count: 12
+    scenario_count: 13
     invariants:
       - AES-256-GCM payload encryption
       - Policy binding for integrity

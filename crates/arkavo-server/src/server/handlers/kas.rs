@@ -58,6 +58,27 @@ pub fn trusted_roots_from_config(
         .collect()
 }
 
+/// The ML-KEM-1024 key of the KAS this agent hosts: the stored one, or a new
+/// one stored now.
+///
+/// Data stays sealed to this key's public half after the process ends, so it
+/// is kept with the agent's other keys. A stored key that no longer loads is
+/// reported, never replaced: replacing it would leave everything sealed to
+/// it unopenable without saying so.
+pub fn load_or_create_mlkem_key() -> Result<arkavo_tdf::KasMlKemKey, String> {
+    use arkavo_device_identity::keypair;
+
+    let stored = match keypair::get_kas_mlkem_key().map_err(|e| e.to_string())? {
+        Some(bytes) => bytes,
+        None => {
+            let fresh = arkavo_tdf::KasMlKemKey::generate().map_err(|e| e.to_string())?;
+            keypair::store_kas_mlkem_key_if_absent(fresh.private_key_bytes())
+                .map_err(|e| e.to_string())?
+        }
+    };
+    arkavo_tdf::KasMlKemKey::from_stored_bytes(stored).map_err(|e| e.to_string())
+}
+
 /// Handle kas.rewrap RPC method.
 ///
 /// Verifies delegation token, evaluates ABAC policy, and rewraps the TDF key
@@ -99,6 +120,8 @@ pub async fn handle_kas_rewrap(
         policy: request.policy,
         delegation_token: request.delegation_token,
         client_public_key: request.client_public_key,
+        key_type: request.key_type,
+        kid: request.kid,
     };
 
     match handler.handle_rewrap(tdf_request, caller_did).await {
@@ -117,6 +140,7 @@ pub async fn handle_kas_rewrap(
                 arkavo_tdf::KasError::KeypairNotConfigured => {
                     (-32603, "KAS keypair not configured")
                 }
+                arkavo_tdf::KasError::UnknownKey(_) => (-32004, "Unknown KAS key"),
                 _ => (-32000, "KAS error"),
             };
             Err(ErrorObjectOwned::owned(code, message, Some(e.to_string())))
@@ -258,6 +282,8 @@ mod tests {
             policy: "eyJhdHRyaWJ1dGVzIjpbXX0=".to_string(),
             delegation_token: "{}".to_string(),
             client_public_key: "-----BEGIN PUBLIC KEY-----".to_string(),
+            key_type: None,
+            kid: None,
         };
 
         let result =
