@@ -18,7 +18,7 @@ use arkavo_protocol::taint_tracker::DataTaintTracker;
 use arkavo_test_macros::spec;
 use serde_json::json;
 
-const CLEARANCE: &str = "https://attr.arkavo.com/clearance";
+const CLEARANCE: &str = "https://arkavo.net/attr/clearance";
 
 fn gate() -> EgressTaintGate {
     EgressTaintGate::new().with_destination_policy(

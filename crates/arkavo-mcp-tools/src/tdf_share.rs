@@ -3,12 +3,14 @@
 //! Orchestrates encrypt + stage + ticket exchange for interagent
 //! secure data sharing over Iroh P2P transport.
 
+use crate::confine::{within_root, within_root_for_write};
 use crate::server::Tool;
 use arkavo_mcp::ToolSchema;
 use arkavo_tdf::{OpenTdfService, PolicyBuilder, TdfEncryptor, TdfManifest};
 use arkavo_tdf_iroh::{IrohNode, IrohTransport, RETENTION};
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::iroh_data::{Fetched, fetch, reference_schema};
@@ -24,9 +26,25 @@ const TDF_MANIFEST: &str = "application/json";
 pub struct TdfShareTool {
     schema: ToolSchema,
     iroh_node: Option<Arc<IrohNode>>,
+    kas_url: String,
+    root: PathBuf,
 }
 
 impl TdfShareTool {
+    /// Share files from under `root` instead of the workspace root.
+    #[must_use]
+    pub fn with_root(mut self, root: impl Into<PathBuf>) -> Self {
+        self.root = root.into();
+        self
+    }
+
+    /// Seal to `kas_url` instead of the configured KAS.
+    #[must_use]
+    pub fn with_kas_url(mut self, kas_url: impl Into<String>) -> Self {
+        self.kas_url = kas_url.into();
+        self
+    }
+
     pub fn new(iroh_node: Option<Arc<IrohNode>>) -> Self {
         Self {
             schema: ToolSchema {
@@ -54,17 +72,14 @@ impl TdfShareTool {
                             "items": { "type": "string" },
                             "description": "Attribute values for access control",
                             "default": ["internal"]
-                        },
-                        "kas_url": {
-                            "type": "string",
-                            "description": "KAS URL for key wrapping",
-                            "default": "https://100.arkavo.net"
                         }
                     },
                     "required": ["input_path"]
                 }),
             },
             iroh_node,
+            kas_url: crate::tdf::configured_kas_url(),
+            root: arkavo_validation::current_workspace_root(),
         }
     }
 }
@@ -100,10 +115,12 @@ impl Tool for TdfShareTool {
             .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
             .unwrap_or_else(|| vec!["internal"]);
 
-        let kas_url = args["kas_url"].as_str().unwrap_or("https://100.arkavo.net");
+        crate::tdf::refuse_another_kas(&args, &self.kas_url)?;
+        let kas_url = self.kas_url.as_str();
 
-        // Read input file
-        let plaintext = tokio::fs::read(input_path)
+        // Only a file inside the workspace is read, as tdf_encrypt does.
+        let input_file = within_root(&self.root, input_path)?;
+        let plaintext = tokio::fs::read(&input_file)
             .await
             .map_err(crate::ToolError::Io)?;
 
@@ -161,9 +178,17 @@ impl Tool for TdfShareTool {
 pub struct TdfReceiveTool {
     schema: ToolSchema,
     iroh_node: Option<Arc<IrohNode>>,
+    root: PathBuf,
 }
 
 impl TdfReceiveTool {
+    /// Write manifests under `root` instead of the workspace root.
+    #[must_use]
+    pub fn with_root(mut self, root: impl Into<PathBuf>) -> Self {
+        self.root = root.into();
+        self
+    }
+
     pub fn new(iroh_node: Option<Arc<IrohNode>>) -> Self {
         Self {
             schema: ToolSchema {
@@ -192,6 +217,7 @@ impl TdfReceiveTool {
                 }),
             },
             iroh_node,
+            root: arkavo_validation::current_workspace_root(),
         }
     }
 }
@@ -218,6 +244,10 @@ impl Tool for TdfReceiveTool {
             ));
         }
 
+        // Confined before anything is fetched, so a refused path costs no
+        // transfer and leaves nothing behind.
+        let output_file = within_root_for_write(&self.root, output_path)?;
+
         // Fetch from Iroh
         let node = match &self.iroh_node {
             Some(n) => n.clone(),
@@ -235,7 +265,7 @@ impl Tool for TdfReceiveTool {
             .map_err(|e| crate::ToolError::Execution(format!("Invalid TDF manifest: {e}")))?;
 
         // Write manifest to output
-        tokio::fs::write(output_path, &data)
+        tokio::fs::write(&output_file, &data)
             .await
             .map_err(crate::ToolError::Io)?;
 
@@ -283,6 +313,66 @@ mod tests {
 
         assert_eq!(schema.name, "tdf_receive");
         assert!(schema.description.contains("Fetch"));
+    }
+
+    /// Who can open a share follows from the KAS it is sealed to, so a call
+    /// cannot name one: the argument is not offered, and a call that sends
+    /// it anyway is refused before the file is read.
+    #[spec("TDF-013")]
+    #[tokio::test]
+    async fn a_share_call_cannot_choose_the_kas() {
+        let temp_dir = tempfile::TempDir::new().unwrap();
+        let input_path = temp_dir.path().join("secret.txt");
+        std::fs::write(&input_path, b"data").unwrap();
+        let tool = TdfShareTool::new(None)
+            .with_root(temp_dir.path())
+            .with_kas_url("https://kas.example.com");
+
+        assert!(tool.schema().parameters["properties"]["kas_url"].is_null());
+
+        let refused = tool
+            .execute(json!({
+                "input_path": input_path.to_str().unwrap(),
+                "kas_url": "https://elsewhere.example.com"
+            }))
+            .await;
+        assert!(
+            matches!(refused, Err(crate::ToolError::PolicyDenied(_))),
+            "{refused:?}"
+        );
+    }
+
+    /// MCP-012: tdf_share reads only inside the workspace, and tdf_receive
+    /// writes only inside it. Both refuse before any network use.
+    #[spec("MCP-012")]
+    #[tokio::test]
+    async fn share_and_receive_stay_inside_the_workspace() {
+        let ws = tempfile::TempDir::new().unwrap();
+        let elsewhere = tempfile::TempDir::new().unwrap();
+        let secret = elsewhere.path().join("secret.txt");
+        std::fs::write(&secret, b"PRIVATE").unwrap();
+
+        let share = TdfShareTool::new(None)
+            .with_root(ws.path())
+            .with_kas_url("https://kas.example.com");
+        let refused = share
+            .execute(json!({ "input_path": secret.to_str().unwrap() }))
+            .await;
+        assert!(
+            matches!(refused, Err(crate::ToolError::PolicyDenied(_))),
+            "{refused:?}"
+        );
+
+        let target = elsewhere.path().join("received.tdf.json");
+        let receive = TdfReceiveTool::new(None).with_root(ws.path());
+        let refused = receive
+            .execute(json!({ "ticket": "not-a-ticket", "output_path": target.to_str().unwrap() }))
+            .await;
+        assert!(
+            matches!(refused, Err(crate::ToolError::PolicyDenied(_))),
+            "{refused:?}"
+        );
+        assert!(!target.exists());
     }
 
     #[tokio::test]
@@ -336,7 +426,11 @@ mod tests {
 
         // Share: encrypt + stage
         let node = IrohNode::memory().await.unwrap();
-        let share_tool = TdfShareTool::new(Some(node.clone()));
+        let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+        let kas_server = kas.serve().await;
+        let share_tool = TdfShareTool::new(Some(node.clone()))
+            .with_root(temp_dir.path())
+            .with_kas_url(kas_server.uri());
 
         let share_result = share_tool
             .execute(json!({
@@ -353,7 +447,7 @@ mod tests {
         assert!(share_result.get("ticket").is_none());
 
         // Receive: fetch + save manifest
-        let receive_tool = TdfReceiveTool::new(Some(node.clone()));
+        let receive_tool = TdfReceiveTool::new(Some(node.clone())).with_root(temp_dir.path());
 
         let receive_result = receive_tool
             .execute(json!({
@@ -373,6 +467,11 @@ mod tests {
         let saved = tokio::fs::read_to_string(&output_path).await.unwrap();
         let manifest: TdfManifest = serde_json::from_str(&saved).unwrap();
         assert_eq!(manifest.version, "3.0.0");
+        assert_eq!(
+            kas.open(&manifest).unwrap(),
+            b"Top secret agent data",
+            "what was shared opens with the KAS key"
+        );
 
         node.stop().await.unwrap();
     }
@@ -389,11 +488,16 @@ mod tests {
             .await
             .unwrap();
         let node = IrohNode::memory().await.unwrap();
+        let kas_server = arkavo_tdf::testing_kas::TestKasKey::generate()
+            .serve()
+            .await;
         let share_result = TdfShareTool::new(Some(node.clone()))
+            .with_root(temp_dir.path())
+            .with_kas_url(kas_server.uri())
             .execute(json!({"input_path": input_path.to_str().unwrap()}))
             .await
             .unwrap();
-        let receive_tool = TdfReceiveTool::new(Some(node.clone()));
+        let receive_tool = TdfReceiveTool::new(Some(node.clone())).with_root(temp_dir.path());
 
         let mut understated = share_result["reference"].clone();
         understated["size"] = json!(16);

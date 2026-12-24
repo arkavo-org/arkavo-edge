@@ -10,12 +10,46 @@ const KEYPAIR_FILENAME: &str = "agent_keypair";
 /// short-lived credentials distinct from its host device's identity.
 const AGENT_KEYPAIR_FILENAME: &str = "agent_identity_keypair";
 
+/// Filename for the ML-KEM-1024 private key of the KAS this agent hosts.
+/// Data is sealed to its public half, so it has to outlive the process.
+const KAS_MLKEM_KEY_FILENAME: &str = "agent_kas_mlkem1024_key";
+
 /// Write `bytes` to `path` so the file is never readable by anyone but its
 /// owner, not even for an instant: the content is staged in a sibling file
 /// created with mode 0600 and then renamed over the target. Writing in place
 /// and tightening the mode afterwards leaves a world-readable window over a
 /// private key, and lets a concurrent reader see a half-written file.
 fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    let tmp = stage_private(path, bytes)?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        DeviceIdentityError::Storage(format!("Failed to write file: {}", e))
+    })
+}
+
+/// Write `bytes` to `path` only if nothing is there, with the same guarantees
+/// as [`write_private`]. Returns whether this call wrote the file.
+///
+/// A hard link either places the complete staged file or fails because the
+/// name is taken, so of two processes starting together exactly one key is
+/// kept and neither can see a partial one.
+fn write_private_if_absent(path: &std::path::Path, bytes: &[u8]) -> Result<bool> {
+    let tmp = stage_private(path, bytes)?;
+    let linked = std::fs::hard_link(&tmp, path);
+    let _ = std::fs::remove_file(&tmp);
+    match linked {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(DeviceIdentityError::Storage(format!(
+            "Failed to write file: {}",
+            e
+        ))),
+    }
+}
+
+/// Stage `bytes` in a sibling of `path` created with mode 0600, and return
+/// the staged file's path.
+fn stage_private(path: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf> {
     use std::io::Write;
 
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -43,15 +77,19 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     let staged = (|| -> std::io::Result<()> {
         let mut file = options.open(&tmp)?;
         file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&tmp, path)
+        file.sync_all()
     })();
 
-    staged.map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        DeviceIdentityError::Storage(format!("Failed to write file: {}", e))
-    })
+    match staged {
+        Ok(()) => Ok(tmp),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(DeviceIdentityError::Storage(format!(
+                "Failed to write file: {}",
+                e
+            )))
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -341,12 +379,13 @@ mod platform {
     }
 }
 
-/// Filesystem locations of the device and agent keypair slots, in that order.
+/// Filesystem locations of the device, agent and KAS key slots, in that order.
 #[cfg(test)]
 fn slot_paths() -> Result<Vec<std::path::PathBuf>> {
     Ok(vec![
         platform::slot_path(KEYPAIR_FILENAME)?,
         platform::slot_path(AGENT_KEYPAIR_FILENAME)?,
+        platform::slot_path(KAS_MLKEM_KEY_FILENAME)?,
     ])
 }
 
@@ -387,6 +426,35 @@ pub fn store_agent_keypair(keypair_bytes: &[u8]) -> Result<()> {
 /// Remove the agent's own identity keypair. Leaves the device keypair intact.
 pub fn delete_agent_keypair() -> Result<()> {
     platform::delete_agent()
+}
+
+/// The ML-KEM-1024 private key of the KAS this agent hosts, if one is stored.
+pub fn get_kas_mlkem_key() -> Result<Option<Vec<u8>>> {
+    let path = platform::slot_path(KAS_MLKEM_KEY_FILENAME)?;
+    match std::fs::read(&path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(DeviceIdentityError::Storage(format!(
+            "Failed to read file: {}",
+            e
+        ))),
+    }
+}
+
+/// Keep `key_bytes` as the KAS's ML-KEM-1024 private key unless one is
+/// already stored, and return the key that is stored afterwards.
+///
+/// The caller uses what this returns, not what it passed: data is sealed to
+/// the stored key's public half, and a key that lost the race to be stored
+/// could open nothing after a restart.
+pub fn store_kas_mlkem_key_if_absent(key_bytes: &[u8]) -> Result<Vec<u8>> {
+    let path = platform::slot_path(KAS_MLKEM_KEY_FILENAME)?;
+    if write_private_if_absent(&path, key_bytes)? {
+        return Ok(key_bytes.to_vec());
+    }
+    get_kas_mlkem_key()?.ok_or_else(|| {
+        DeviceIdentityError::Storage("The KAS key file was removed while it was read".to_string())
+    })
 }
 
 /// File mtime of the persistent keypair, used as the agent's "birth time"
@@ -469,6 +537,44 @@ mod tests {
             device_did, agent_did,
             "agent DID must differ from device DID"
         );
+    }
+
+    /// The KAS key is written once: a second key offered later, or by a
+    /// process that started at the same time, is dropped and the stored one
+    /// handed back, because data is already sealed to the stored one.
+    #[spec("TDF-014")]
+    #[test]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    fn the_kas_key_is_kept_once_and_then_handed_back() {
+        let _lock = KEYCHAIN_MUTEX.lock().unwrap();
+        clear_slots();
+        assert_eq!(get_kas_mlkem_key().unwrap(), None);
+
+        let first = vec![1u8; 3168];
+        assert_eq!(store_kas_mlkem_key_if_absent(&first).unwrap(), first);
+        assert_eq!(
+            store_kas_mlkem_key_if_absent(&[2u8; 3168]).unwrap(),
+            first,
+            "a later key must not replace the stored one"
+        );
+        assert_eq!(get_kas_mlkem_key().unwrap().unwrap(), first);
+
+        let path = platform::slot_path(KAS_MLKEM_KEY_FILENAME).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let staged_left_behind = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .filter_map(std::result::Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"));
+        assert!(!staged_left_behind, "no staged copy of the key is left");
+
+        // The other slots are untouched by it.
+        assert_eq!(get_keypair().unwrap(), None);
+        assert_eq!(get_agent_keypair().unwrap(), None);
     }
 
     #[test]

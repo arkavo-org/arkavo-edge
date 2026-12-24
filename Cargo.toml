@@ -180,7 +180,7 @@ resolver = "2"
 
 [workspace.package]
 
-version = "0.110.1"
+version = "0.111.0"
 edition = "2024"
 rust-version = "1.91.0"
 authors = ["Arkavo Contributors"]
@@ -272,8 +272,10 @@ tokio-tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
 # 0.23.45 and earlier are RUSTSEC-2026-0346 through RUSTSEC-2026-0349.
 rustls = { version = "0.23.46", default-features = false }
 webpki-roots = "0.26"
-opentdf = { git = "https://github.com/arkavo-org/opentdf-rs", rev = "6a54fb94acdf58f9559764c112c442528de9e5ee", default-features = false, features = ["rustls-tls-no-provider"] }
-opentdf-kas = { git = "https://github.com/arkavo-org/opentdf-rs", rev = "6a54fb94acdf58f9559764c112c442528de9e5ee" }
+opentdf = { git = "https://github.com/arkavo-org/opentdf-rs", rev = "5b49cbeda45c52b2165981dfc9b333162768ff32", default-features = false, features = ["rustls-tls-no-provider"] }
+opentdf-kas = { git = "https://github.com/arkavo-org/opentdf-rs", rev = "5b49cbeda45c52b2165981dfc9b333162768ff32" }
+# Tests only: names the ML-KEM parameter set of the keys a mock KAS holds.
+opentdf-crypto = { git = "https://github.com/arkavo-org/opentdf-rs", rev = "5b49cbeda45c52b2165981dfc9b333162768ff32", default-features = false, features = ["mlkem"] }
 governor = "0.10"
 dashmap = "6.1"
 crossbeam-queue = "0.3"

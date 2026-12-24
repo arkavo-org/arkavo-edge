@@ -371,6 +371,12 @@ jobs:
             # A2A KAS handler. kas_client.rs and a2a_handler.rs only compile with
             # these features, and no other line here runs this crate's tests.
             cargo test --locked -p arkavo-tdf --features kas,a2a
+            # SwarmKit's sealing policies against the real sealer: a kit, a
+            # bundle and every example kit's release policies. Without these
+            # features the tests are not compiled, and the mock sealer the
+            # other tests use accepts attribute names the real one refuses.
+            cargo test --locked -p arkavo-swarmkit-runtime --features tdf --lib tdf::
+            cargo test --locked -p arkavo-protocol --features taint,kas --lib agent_specialization
             cargo test --locked -p arkavo-critic --features sentinel --lib checks::sentinel
             # Pack command tests live in arkavo-cli and only compile when the
             # knowledge-pack feature (which pulls fingerprint) is on.

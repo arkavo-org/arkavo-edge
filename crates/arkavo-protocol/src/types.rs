@@ -1466,6 +1466,15 @@ pub struct KasRewrapRequest {
     pub delegation_token: String,
     /// Client's public key in PEM format for rewrapping
     pub client_public_key: String,
+    /// How `wrapped_key` is wrapped, as the manifest's key access object
+    /// states it: absent for the KAS's EC P-256 key, `mlkem-wrapped` for its
+    /// ML-KEM-1024 key. An `mlkem-wrapped` key is released only under an
+    /// ML-KEM-1024 `client_public_key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_type: Option<String>,
+    /// The KAS key id the manifest names, when it names one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kid: Option<String>,
 }
 
 /// Response containing the rewrapped key
@@ -1478,7 +1487,8 @@ pub struct KasRewrapResponse {
 /// Request to retrieve the KAS public key
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 pub struct KasPublicKeyRequest {
-    /// Requested algorithm (e.g., "RSA-OAEP")
+    /// Requested algorithm: `mlkem:1024` for the key new seals wrap to,
+    /// `ec:secp256r1` or absent for the EC key
     #[serde(skip_serializing_if = "Option::is_none")]
     pub algorithm: Option<String>,
 }

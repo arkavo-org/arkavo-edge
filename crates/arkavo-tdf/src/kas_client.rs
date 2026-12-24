@@ -425,6 +425,7 @@ impl KasClient for ArkavoKasClient {
                 key_access: vec![crate::types::KeyAccessObject {
                     access_type: "wrapped".to_string(),
                     url: self.config.kas_url.clone(),
+                    kid: None,
                     protocol: "kas".to_string(),
                     wrapped_key: wrapped_key.to_string(),
                     policy_binding: crate::types::PolicyBinding {
@@ -434,6 +435,7 @@ impl KasClient for ArkavoKasClient {
                     sid: None,
                 }],
                 method: crate::types::EncryptionMethod::default(),
+                integrity_information: None,
                 policy: policy.to_string(),
             },
             payload: crate::types::InlinePayload::default(),

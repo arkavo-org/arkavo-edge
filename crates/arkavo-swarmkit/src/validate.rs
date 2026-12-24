@@ -780,10 +780,10 @@ mod tests {
         let mut m = minimal_manifest();
         m.roles[0].tdf_attribute_release_policy = Some(TdfAttributeReleasePolicy {
             attributes: vec![
-                "https://attr.arkavo.com/role/auditor".into(),
-                "https://attr.arkavo.com/clearance/restricted".into(),
-                "https://attr.arkavo.com/jurisdiction/us-ca".into(),
-                "https://attr.arkavo.com/audit_authority/true".into(),
+                "https://arkavo.net/attr/role/auditor".into(),
+                "https://arkavo.net/attr/clearance/restricted".into(),
+                "https://arkavo.net/attr/jurisdiction/us-ca".into(),
+                "https://arkavo.net/attr/audit_authority/true".into(),
             ],
             rule: TdfReleaseRule::AllOf,
         });
@@ -860,8 +860,8 @@ mod tests {
     #[test]
     fn custom_tdf_attributes_survive_parse_yaml() {
         let custom = vec![
-            "https://attr.arkavo.com/audit_authority/true".to_string(),
-            "https://attr.arkavo.com/program/night-market".to_string(),
+            "https://arkavo.net/attr/audit_authority/true".to_string(),
+            "https://arkavo.net/attr/program/night-market".to_string(),
         ];
         let mut m = minimal_manifest();
         m.roles[0].tdf_attribute_release_policy = Some(TdfAttributeReleasePolicy {

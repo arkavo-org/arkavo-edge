@@ -1,6 +1,6 @@
 spec_version: "1.0.0"
 kit:
-  id: "blake3:XfTE8RxDkM4LvJjzw7JA8spDWFpeyWK5eZzs1nqe58I"
+  id: "blake3:W0QLK6ZlG8YMj1qzNwq08KclIwmjlrkrMrb0_Xol3NE"
   name: "Compliance Kit"
   version: "0.1.0"
   description: >-
@@ -78,9 +78,9 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/pii_classifier"
-        - "https://attr.arkavo.com/clearance/restricted"
-        - "https://attr.arkavo.com/jurisdiction/us-ca"
+        - "https://arkavo.net/attr/role/pii_classifier"
+        - "https://arkavo.net/attr/clearance/restricted"
+        - "https://arkavo.net/attr/jurisdiction/us-ca"
       rule: "allOf"
     handoffs:
       - to: "policy_enforcer"
@@ -126,9 +126,9 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/policy_enforcer"
-        - "https://attr.arkavo.com/clearance/restricted"
-        - "https://attr.arkavo.com/jurisdiction/us-ca"
+        - "https://arkavo.net/attr/role/policy_enforcer"
+        - "https://arkavo.net/attr/clearance/restricted"
+        - "https://arkavo.net/attr/jurisdiction/us-ca"
       rule: "allOf"
     handoffs:
       - to: "auditor"
@@ -173,10 +173,10 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/auditor"
-        - "https://attr.arkavo.com/clearance/restricted"
-        - "https://attr.arkavo.com/jurisdiction/us-ca"
-        - "https://attr.arkavo.com/audit_authority/true"
+        - "https://arkavo.net/attr/role/auditor"
+        - "https://arkavo.net/attr/clearance/restricted"
+        - "https://arkavo.net/attr/jurisdiction/us-ca"
+        - "https://arkavo.net/attr/audit_authority/true"
       rule: "allOf"
     handoffs: []
     context_scope:

@@ -57,7 +57,7 @@ roles:
         source: "registry"
     mcp_tools: []
     tdf_attribute_release_policy:
-      attributes: ["https://attr.arkavo.com/clearance/public"]
+      attributes: ["https://arkavo.net/attr/clearance/public"]
       rule: "allOf"
     handoffs: []
 coordination:

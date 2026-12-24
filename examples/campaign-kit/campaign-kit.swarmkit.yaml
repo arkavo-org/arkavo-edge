@@ -1,6 +1,6 @@
 spec_version: "1.0.0"
 kit:
-  id: "blake3:CGzborRmr280Jq_2qctxhFuMJz1YRRTCKOsQymZjRhc"
+  id: "blake3:BmmFZjFdBnV6jbVx888iz_T_QZpdbo4LLeXwb3AtiKc"
   name: "Campaign Kit (3-agent MVP)"
   version: "0.1.0"
   description: >-
@@ -77,8 +77,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/asset_analyst"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/asset_analyst"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs:
       - to: "copy"
@@ -124,8 +124,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/platform_copy"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/platform_copy"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs:
       - to: "critic"
@@ -170,8 +170,8 @@ roles:
     mcp_tools: []
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/critic"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/critic"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs: []
     context_scope:

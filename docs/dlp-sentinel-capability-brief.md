@@ -121,7 +121,7 @@ $ arkavo pack index --corpus ./corpus --key-file tenant.key \
     --out index.json --family board-minutes --sensitivity confidential
 Indexed 1 documents, 130 entries (1 near-duplicate signatures)
 Classification: Confidential
-Wrap under: https://attr.arkavo.com/clearance=confidential
+Wrap under: https://arkavo.net/attr/clearance=confidential
 
 $ grep -ci "northwind\|acquisition\|indemnity" index.json
 0

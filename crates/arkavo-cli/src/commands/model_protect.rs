@@ -1,11 +1,14 @@
 //! `arkavo model protect` — wrap a GGUF into a KAS-gated `.gguf.tdf`.
 //!
+//! The payload key is wrapped to the KAS's ML-KEM-1024 key and to no other
+//! kind: a KAS that has none, or answers with another key, wraps nothing.
+//!
 //! Fetching the KAS public key is the one asynchronous step; the wrap itself
 //! is synchronous and streams the source a segment at a time, so a 12 GiB
 //! model never lands in memory.
 
 use anyhow::{Context, Result, bail};
-use arkavo_gguf_tdf::{DEFAULT_MAX_SEGMENT, ProtectOptions, RsaOaepWrapper, protect};
+use arkavo_gguf_tdf::{DEFAULT_MAX_SEGMENT, MlKemWrapper, ProtectOptions, protect};
 use std::path::{Path, PathBuf};
 
 /// Default KAS when the caller does not name one.
@@ -64,16 +67,19 @@ pub async fn run(args: ProtectArgs<'_>) -> Result<()> {
         .with_context(|| format!("cannot resolve KAS endpoints for {kas_url}"))?;
 
     let http = kas_http_client()?;
-    let kas_key = opentdf::kas_key::fetch_kas_public_key_connect(&endpoints.public_key_url, &http)
-        .await
-        .with_context(|| {
-            format!(
-                "cannot fetch the KAS public key from {}",
-                endpoints.public_key_url
-            )
-        })?;
+    // This fetch names the algorithm and takes only an ML-KEM-1024 key back.
+    let kas_key =
+        opentdf::kas_key::fetch_kas_mlkem_public_key_connect(&endpoints.public_key_url, &http)
+            .await
+            .with_context(|| {
+                format!(
+                    "cannot fetch the KAS ML-KEM-1024 public key from {}",
+                    endpoints.public_key_url
+                )
+            })?;
 
-    let wrapper = RsaOaepWrapper::new(kas_url, Some(kas_key.kid.clone()), kas_key.public_key);
+    let wrapper = MlKemWrapper::new(kas_url, kas_key.kid.clone(), kas_key.public_key)
+        .with_context(|| format!("cannot wrap to the key {kas_url} serves"))?;
     let opts = ProtectOptions {
         max_segment: args.max_segment.unwrap_or(DEFAULT_MAX_SEGMENT),
         attributes: args.attributes.to_vec(),
@@ -100,7 +106,7 @@ pub async fn run(args: ProtectArgs<'_>) -> Result<()> {
     println!("  header     {} bytes", report.header_bytes);
     println!("  virtual    {} bytes", report.virtual_size);
     println!("  archive    {} bytes", report.archive_bytes);
-    println!("  kas        {kas_url} (kid {})", kas_key.kid);
+    println!("  kas        {kas_url} (ML-KEM-1024, kid {})", kas_key.kid);
     if opts.attributes.is_empty() {
         println!("  policy     no data attributes; anyone the KAS admits can load this");
     } else {
@@ -162,6 +168,182 @@ mod tests {
             302,
             "redirect must be returned, not followed"
         );
+    }
+
+    /// The smallest file `protect` accepts: magic, version 3, no tensors, no
+    /// metadata, padded to the default 32-byte alignment.
+    fn minimal_gguf() -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"GGUF");
+        out.extend_from_slice(&3u32.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes());
+        out.resize(32, 0);
+        out
+    }
+
+    const PUBLIC_KEY_PATH: &str = "/kas.AccessService/PublicKey";
+
+    fn args<'a>(source: &'a Path, kas_url: &'a str, delete_source: bool) -> ProtectArgs<'a> {
+        ProtectArgs {
+            path: source,
+            output: None,
+            kas_url: Some(kas_url),
+            max_segment: None,
+            attributes: &[],
+            delete_source,
+        }
+    }
+
+    /// The request names the algorithm, and the archive is wrapped to the
+    /// key that came back: its holder, and nobody else, recovers a payload
+    /// key that opens the model.
+    #[arkavo_test_macros::spec("TDF-012")]
+    #[tokio::test]
+    async fn protect_asks_for_the_ml_kem_1024_key_and_wraps_to_it() {
+        use base64::Engine as _;
+        use wiremock::matchers::{body_json, header, method, path};
+
+        let kas =
+            opentdf_kas::KasMlKemKeypair::generate(opentdf_crypto::MlKemLevel::Kem1024).unwrap();
+        let server = wiremock::MockServer::start().await;
+        // A request of any other shape meets no mock and gets a 404.
+        wiremock::Mock::given(method("POST"))
+            .and(path(PUBLIC_KEY_PATH))
+            .and(header("connect-protocol-version", "1"))
+            .and(body_json(serde_json::json!({ "algorithm": "mlkem:1024" })))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "publicKey": kas.public_key_pem(),
+                    "kid": "mlkem-1024-k1",
+                })),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("model.gguf");
+        std::fs::write(&source, minimal_gguf()).unwrap();
+
+        run(args(&source, &server.uri(), false)).await.unwrap();
+
+        let archive = arkavo_gguf_tdf::GgufTdfArchive::open(&default_output(&source)).unwrap();
+        let key_access = &archive.manifest().encryption_information.key_access;
+        assert_eq!(key_access.len(), 1);
+        assert_eq!(key_access[0].access_type, "mlkem-wrapped");
+        assert_eq!(key_access[0].kid.as_deref(), Some("mlkem-1024-k1"));
+        assert_eq!(key_access[0].url, server.uri());
+
+        let wrapped = base64::engine::general_purpose::STANDARD
+            .decode(&key_access[0].wrapped_key)
+            .unwrap();
+        let payload_key: [u8; 32] = opentdf_kas::mlkem_unwrap(&wrapped, &kas)
+            .unwrap()
+            .as_slice()
+            .try_into()
+            .expect("a 32-byte payload key");
+        let mut model = archive
+            .unlock(&arkavo_gguf_tdf::PreResolvedKey::new(payload_key))
+            .unwrap();
+        let mut read_back = vec![0u8; 32];
+        assert_eq!(model.read_at(0, &mut read_back), 32);
+        assert_eq!(read_back, minimal_gguf());
+        assert!(source.exists(), "the source is kept unless asked otherwise");
+    }
+
+    /// A KAS that answers the ML-KEM request with a key of another kind is
+    /// not wrapped to, whatever it calls the key.
+    #[arkavo_test_macros::spec("TDF-012")]
+    #[tokio::test]
+    async fn a_kas_that_answers_with_another_kind_of_key_wraps_nothing() {
+        use wiremock::matchers::{method, path};
+
+        let classical = opentdf_kas::KasEcKeypair::generate().unwrap();
+        let smaller =
+            opentdf_kas::KasMlKemKeypair::generate(opentdf_crypto::MlKemLevel::Kem768).unwrap();
+        for served in [classical.public_key_pem(), smaller.public_key_pem()] {
+            let server = wiremock::MockServer::start().await;
+            wiremock::Mock::given(method("POST"))
+                .and(path(PUBLIC_KEY_PATH))
+                .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(
+                    serde_json::json!({
+                        "publicKey": served,
+                        "kid": "k1",
+                    }),
+                ))
+                .mount(&server)
+                .await;
+            let dir = tempfile::tempdir().unwrap();
+            let source = dir.path().join("model.gguf");
+            std::fs::write(&source, minimal_gguf()).unwrap();
+
+            let err = run(args(&source, &server.uri(), true))
+                .await
+                .expect_err("only an ML-KEM-1024 key is wrapped to");
+
+            assert!(format!("{err:#}").contains("ML-KEM-1024"), "got: {err:#}");
+            assert!(!default_output(&source).exists(), "no archive is written");
+            assert!(source.exists(), "the source is not deleted");
+        }
+    }
+
+    /// A KAS with no ML-KEM key to serve is not asked for another kind.
+    #[arkavo_test_macros::spec("TDF-012")]
+    #[tokio::test]
+    async fn a_kas_with_no_ml_kem_key_wraps_nothing() {
+        use wiremock::matchers::{method, path};
+
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(method("POST"))
+            .and(path(PUBLIC_KEY_PATH))
+            .respond_with(wiremock::ResponseTemplate::new(404).set_body_string("not found"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("model.gguf");
+        std::fs::write(&source, minimal_gguf()).unwrap();
+
+        let err = run(args(&source, &server.uri(), true))
+            .await
+            .expect_err("nothing to wrap to");
+
+        assert!(format!("{err:#}").contains("ML-KEM-1024"), "got: {err:#}");
+        assert!(!default_output(&source).exists(), "no archive is written");
+        assert!(source.exists(), "the source is not deleted");
+    }
+
+    /// The key id is the only thing that tells the KAS which key opens the
+    /// archive, so a key served without one is not wrapped to.
+    #[arkavo_test_macros::spec("TDF-012")]
+    #[tokio::test]
+    async fn an_ml_kem_key_without_a_key_id_wraps_nothing() {
+        use wiremock::matchers::{method, path};
+
+        let kas =
+            opentdf_kas::KasMlKemKeypair::generate(opentdf_crypto::MlKemLevel::Kem1024).unwrap();
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(method("POST"))
+            .and(path(PUBLIC_KEY_PATH))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "publicKey": kas.public_key_pem(),
+                    "kid": "",
+                })),
+            )
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("model.gguf");
+        std::fs::write(&source, minimal_gguf()).unwrap();
+
+        let err = run(args(&source, &server.uri(), true))
+            .await
+            .expect_err("a key with no id cannot be named in the archive");
+
+        assert!(format!("{err:#}").contains("key id"), "got: {err:#}");
+        assert!(!default_output(&source).exists(), "no archive is written");
+        assert!(source.exists(), "the source is not deleted");
     }
 
     #[test]

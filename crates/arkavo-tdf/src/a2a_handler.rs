@@ -4,18 +4,16 @@
 //! the A2A JSON-RPC protocol. It integrates delegation verification, ABAC
 //! policy evaluation, and cryptographic key rewrapping.
 
-use arkavo_crypto::{KasEcKeypair, KasEcPublicKey};
 use base64::{Engine as _, engine::general_purpose};
-use hkdf::Hkdf;
-use opentdf_kas::{
-    KasEcKeypair as KasServerKeypair, NanoTdfVersion, compute_nanotdf_salt, custom_ecdh,
-    detect_nanotdf_version, ec_unwrap, p256,
-};
-use sha2::Sha256;
 use thiserror::Error;
-use zeroize::Zeroizing;
 
+mod ec;
+mod mlkem;
 mod policy_binding;
+mod standard_policy;
+
+pub use ec::KasKeypair;
+pub use mlkem::{KasMlKemKey, MLKEM_1024_ALGORITHM, MLKEM_WRAPPED_KEY_TYPE};
 
 use crate::a2a_types::{
     KasPublicKeyRequest, KasPublicKeyResponse, KasRewrapRequest, KasRewrapResponse,
@@ -55,6 +53,10 @@ pub enum KasError {
     #[error("KAS keypair not configured")]
     KeypairNotConfigured,
 
+    /// The request names a KAS key this agent does not hold
+    #[error("Unknown KAS key: {0}")]
+    UnknownKey(String),
+
     /// Invalid key format
     #[error("Invalid key format: {0}")]
     InvalidKeyFormat(String),
@@ -78,138 +80,6 @@ impl Default for KasA2aConfig {
     }
 }
 
-/// Wrapper for EC P-256 keypair used in KAS operations.
-///
-/// Wraps opentdf_kas::KasEcKeypair to provide full NanoTDF-compatible
-/// key rewrapping with HKDF key derivation and AES-GCM encryption.
-pub struct KasKeypair {
-    keypair: KasEcKeypair,
-    server_keypair: KasServerKeypair,
-}
-
-impl KasKeypair {
-    /// Generate a new random EC P-256 keypair.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the generated keypair bytes are invalid (should never happen).
-    pub fn generate() -> Self {
-        let keypair = KasEcKeypair::generate();
-        let server_keypair = KasServerKeypair::from_private_key_bytes(&keypair.secret_bytes())
-            .expect("generated keypair should be valid");
-        Self {
-            keypair,
-            server_keypair,
-        }
-    }
-
-    /// Create from secret key bytes (32 bytes).
-    pub fn from_secret_bytes(bytes: &[u8]) -> Result<Self, KasError> {
-        let keypair = KasEcKeypair::from_secret_bytes(bytes)
-            .map_err(|e| KasError::InvalidKeyFormat(e.to_string()))?;
-        let server_keypair = KasServerKeypair::from_private_key_bytes(bytes)
-            .map_err(|e| KasError::CryptoError(e.to_string()))?;
-        Ok(Self {
-            keypair,
-            server_keypair,
-        })
-    }
-
-    /// Get the public key as base64-encoded SEC1 uncompressed format.
-    pub fn public_key_base64(&self) -> String {
-        self.keypair.public_key_base64()
-    }
-
-    /// Get the secret key bytes for persistence.
-    pub fn secret_bytes(&self) -> Vec<u8> {
-        self.keypair.secret_bytes()
-    }
-
-    /// Rewrap a key using NanoTDF-compatible ECDH + HKDF + AES-GCM.
-    ///
-    /// For TDF NanoTDF format, this performs:
-    /// 1. Parse the NanoTDF header to extract ephemeral public key
-    /// 2. Perform ECDH between KAS private key and TDF ephemeral key
-    /// 3. Derive DEK using HKDF with version-based salt
-    /// 4. Perform ECDH with client's public key to get session secret
-    /// 5. Rewrap DEK for transport using AES-GCM
-    ///
-    /// Returns base64-encoded (nonce || ciphertext || tag).
-    pub fn rewrap(
-        &self,
-        wrapped_key_base64: &str,
-        client_public_key_base64: &str,
-    ) -> Result<String, KasError> {
-        let header_bytes = decode_header(wrapped_key_base64)?;
-
-        // Parse client's EC public key for session ECDH
-        let client_public = KasEcPublicKey::from_base64(client_public_key_base64)
-            .map_err(|e| KasError::InvalidKeyFormat(format!("Invalid client public key: {e}")))?;
-
-        // Compute session shared secret with client
-        let session_shared_secret = Zeroizing::new(self.keypair.diffie_hellman(&client_public));
-
-        // Use kas_server for full rewrap with HKDF + AES-GCM
-        let rewrapped = ec_unwrap(
-            &header_bytes,
-            ephemeral_key(&header_bytes),
-            self.server_keypair.private_key(),
-            &session_shared_secret,
-        )
-        .map_err(|e| KasError::CryptoError(e.to_string()))?;
-
-        Ok(rewrapped)
-    }
-
-    /// Recover the DEK a wrapped key carries.
-    ///
-    /// `ec_unwrap` derives the DEK internally and never returns it, so this
-    /// repeats its derivation: ECDH with the header's ephemeral key, then
-    /// HKDF-SHA256 salted by the header's NanoTDF version. The policy binding
-    /// is checked against this key, so it must stay the same derivation.
-    fn unwrap_dek(&self, wrapped_key_base64: &str) -> Result<Zeroizing<[u8; 32]>, KasError> {
-        let header_bytes = decode_header(wrapped_key_base64)?;
-        let ephemeral = p256::PublicKey::from_sec1_bytes(ephemeral_key(&header_bytes))
-            .map_err(|e| KasError::CryptoError(format!("Invalid ephemeral key: {e}")))?;
-        let shared = Zeroizing::new(
-            custom_ecdh(self.server_keypair.private_key(), &ephemeral)
-                .map_err(|e| KasError::CryptoError(e.to_string()))?,
-        );
-        let salt = compute_nanotdf_salt(
-            detect_nanotdf_version(&header_bytes).unwrap_or(NanoTdfVersion::V12),
-        );
-
-        let mut dek = Zeroizing::new([0u8; 32]);
-        Hkdf::<Sha256>::new(Some(&salt), &shared)
-            .expand(b"", dek.as_mut())
-            .map_err(|e| KasError::CryptoError(format!("DEK derivation: {e}")))?;
-        Ok(dek)
-    }
-}
-
-/// Bytes this KAS reads from a wrapped-key header: the 3-byte NanoTDF magic
-/// and version, then the 33-byte compressed P-256 ephemeral key.
-const HEADER_LEN: usize = 36;
-
-/// Decode a base64 wrapped-key header, refusing one too short to hold the
-/// ephemeral key.
-fn decode_header(wrapped_key_base64: &str) -> Result<Vec<u8>, KasError> {
-    let header_bytes = general_purpose::STANDARD
-        .decode(wrapped_key_base64)
-        .map_err(|e| KasError::CryptoError(format!("Invalid wrapped key: {e}")))?;
-    if header_bytes.len() < HEADER_LEN {
-        return Err(KasError::CryptoError(
-            "Header too short for NanoTDF".to_string(),
-        ));
-    }
-    Ok(header_bytes)
-}
-
-/// The compressed ephemeral key in a header `decode_header` accepted.
-fn ephemeral_key(header_bytes: &[u8]) -> &[u8] {
-    &header_bytes[3..HEADER_LEN]
-}
-
 /// Handler for KAS A2A JSON-RPC methods.
 ///
 /// Coordinates delegation verification, ABAC evaluation, and key rewrapping
@@ -218,6 +88,7 @@ pub struct KasA2aHandler {
     verifier: DelegationVerifier,
     abac: AbacEvaluator,
     keypair: Option<KasKeypair>,
+    mlkem_key: Option<KasMlKemKey>,
     config: KasA2aConfig,
 }
 
@@ -228,16 +99,18 @@ impl KasA2aHandler {
             verifier: DelegationVerifier::new(trusted_roots),
             abac: AbacEvaluator::new(),
             keypair: None,
+            mlkem_key: None,
             config,
         }
     }
 
-    /// Create a handler with default configuration and a generated keypair.
+    /// Create a handler with default configuration and generated keypairs.
     pub fn with_defaults() -> Self {
         Self {
             verifier: DelegationVerifier::empty(),
             abac: AbacEvaluator::new(),
             keypair: Some(KasKeypair::generate()),
+            mlkem_key: KasMlKemKey::generate().ok(),
             config: KasA2aConfig::default(),
         }
     }
@@ -245,6 +118,11 @@ impl KasA2aHandler {
     /// Set the KAS keypair for rewrap operations.
     pub fn set_keypair(&mut self, keypair: KasKeypair) {
         self.keypair = Some(keypair);
+    }
+
+    /// Set the ML-KEM-1024 key new seals are wrapped to.
+    pub fn set_mlkem_key(&mut self, key: KasMlKemKey) {
+        self.mlkem_key = Some(key);
     }
 
     /// Add a trusted root to the delegation verifier.
@@ -258,8 +136,9 @@ impl KasA2aHandler {
     /// 1. Parse and verify the delegation token chain
     /// 2. Extract entitlements from the verified chain
     /// 3. Decode and parse the TDF policy
-    /// 4. Verify the policy binding against the unwrapped DEK, so the policy
-    ///    the decision uses is the one the data was sealed with
+    /// 4. Recover the DEK with the key the request's `key_type` names, and
+    ///    verify the policy binding against it, so the policy the decision
+    ///    uses is the one the data was sealed with
     /// 5. Evaluate the policy's dissemination list against the caller and its
     ///    attributes against the entitlements
     /// 6. Rewrap the key for the client's public key
@@ -279,29 +158,69 @@ impl KasA2aHandler {
         // 2. Decode policy from base64 JSON
         let policy = self.decode_policy(&request.policy)?;
 
-        // 3. Verify the policy binding before the policy decides anything
-        let keypair = self
-            .keypair
-            .as_ref()
-            .ok_or(KasError::KeypairNotConfigured)?;
-        let dek = keypair.unwrap_dek(&request.wrapped_key)?;
-        policy_binding::verify(&request.policy_binding, &request.policy, dek.as_ref())?;
-
-        // 4. Evaluate ABAC policy for the subject the delegation verified
-        let decision = self
-            .abac
-            .evaluate(caller_did, &entitlements, &policy)
-            .map_err(|e| KasError::Abac(e.to_string()))?;
-
-        if decision != Decision::Permit {
-            return Err(KasError::AccessDenied);
-        }
-
-        // 5. Rewrap the key for the client
-        let entity_wrapped_key =
-            keypair.rewrap(&request.wrapped_key, &request.client_public_key)?;
+        // 3. Recover the DEK, authorize against it, then rewrap for the client
+        let entity_wrapped_key = match request.key_type.as_deref() {
+            None => {
+                let keypair = self
+                    .keypair
+                    .as_ref()
+                    .ok_or(KasError::KeypairNotConfigured)?;
+                let dek = keypair.unwrap_dek(&request.wrapped_key)?;
+                self.authorize(&request, caller_did, &entitlements, &policy, dek.as_ref())?;
+                keypair.rewrap(&request.wrapped_key, &request.client_public_key)?
+            }
+            Some(MLKEM_WRAPPED_KEY_TYPE) => {
+                let key = self.mlkem_key_for(request.kid.as_deref())?;
+                mlkem::require_mlkem_1024_session_key(&request.client_public_key)?;
+                let dek = key.unwrap_dek(&request.wrapped_key)?;
+                self.authorize(&request, caller_did, &entitlements, &policy, &dek)?;
+                mlkem::rewrap_for_client(&dek, &request.client_public_key)?
+            }
+            Some(other) => {
+                return Err(KasError::InvalidKeyFormat(format!(
+                    "Unsupported key type: {other}"
+                )));
+            }
+        };
 
         Ok(KasRewrapResponse { entity_wrapped_key })
+    }
+
+    /// Verify the policy binding before the policy decides anything, then
+    /// evaluate the policy for the subject the delegation verified.
+    fn authorize(
+        &self,
+        request: &KasRewrapRequest,
+        caller_did: &str,
+        entitlements: &[String],
+        policy: &Policy,
+        dek: &[u8],
+    ) -> Result<(), KasError> {
+        policy_binding::verify(&request.policy_binding, &request.policy, dek)?;
+
+        let decision = self
+            .abac
+            .evaluate(caller_did, entitlements, policy)
+            .map_err(|e| KasError::Abac(e.to_string()))?;
+        if decision == Decision::Permit {
+            Ok(())
+        } else {
+            Err(KasError::AccessDenied)
+        }
+    }
+
+    /// The ML-KEM key a request means. A request that names a key id gets
+    /// that key or nothing: opening with another key would only fail later,
+    /// with an error that hides the cause.
+    fn mlkem_key_for(&self, kid: Option<&str>) -> Result<&KasMlKemKey, KasError> {
+        let key = self
+            .mlkem_key
+            .as_ref()
+            .ok_or(KasError::KeypairNotConfigured)?;
+        match kid {
+            Some(kid) if kid != key.kid() => Err(KasError::UnknownKey(kid.to_string())),
+            _ => Ok(key),
+        }
     }
 
     /// Handle a kas.publicKey request.
@@ -311,6 +230,18 @@ impl KasA2aHandler {
         &self,
         request: KasPublicKeyRequest,
     ) -> Result<KasPublicKeyResponse, KasError> {
+        if request.algorithm.as_deref() == Some(MLKEM_1024_ALGORITHM) {
+            let key = self
+                .mlkem_key
+                .as_ref()
+                .ok_or(KasError::KeypairNotConfigured)?;
+            return Ok(KasPublicKeyResponse {
+                public_key: key.public_key_pem().to_string(),
+                key_id: key.kid().to_string(),
+                algorithm: MLKEM_1024_ALGORITHM.to_string(),
+            });
+        }
+
         let keypair = self
             .keypair
             .as_ref()
@@ -321,7 +252,7 @@ impl KasA2aHandler {
             && requested_alg != &self.config.algorithm
         {
             return Err(KasError::InvalidKeyFormat(format!(
-                "Unsupported algorithm: {requested_alg} (only {} supported)",
+                "Unsupported algorithm: {requested_alg} (only {} and {MLKEM_1024_ALGORITHM} supported)",
                 self.config.algorithm
             )));
         }
@@ -333,7 +264,8 @@ impl KasA2aHandler {
         })
     }
 
-    /// Decode a base64-encoded policy JSON.
+    /// Decode a base64-encoded policy JSON, in the flat form or the form a
+    /// standard TDF manifest carries.
     fn decode_policy(&self, policy_base64: &str) -> Result<Policy, KasError> {
         let policy_bytes = general_purpose::STANDARD
             .decode(policy_base64)
@@ -342,7 +274,12 @@ impl KasA2aHandler {
         let policy_json = String::from_utf8(policy_bytes)
             .map_err(|e| KasError::PolicyDecodeError(format!("UTF-8 decode: {e}")))?;
 
-        serde_json::from_str(&policy_json)
+        let document: serde_json::Value = serde_json::from_str(&policy_json)
+            .map_err(|e| KasError::PolicyDecodeError(format!("JSON parse: {e}")))?;
+        if standard_policy::is_standard(&document) {
+            return standard_policy::into_policy(document);
+        }
+        serde_json::from_value(document)
             .map_err(|e| KasError::PolicyDecodeError(format!("JSON parse: {e}")))
     }
 }
@@ -352,8 +289,12 @@ impl KasA2aHandler {
 mod tests {
     use super::*;
     use crate::types::{Attribute, PolicyBinding};
+    use arkavo_crypto::{KasEcKeypair, KasEcPublicKey};
     use arkavo_test_macros::spec;
     use chrono::Utc;
+    use hkdf::Hkdf;
+    use opentdf_kas::{NanoTdfVersion, compute_nanotdf_salt};
+    use sha2::Sha256;
 
     fn make_test_policy() -> Policy {
         Policy {
@@ -408,6 +349,8 @@ mod tests {
     struct Fixture {
         handler: KasA2aHandler,
         kas_public: KasEcPublicKey,
+        mlkem_public_pem: String,
+        mlkem_kid: String,
         caller_did: String,
         token_json: String,
     }
@@ -439,10 +382,16 @@ mod tests {
             KasA2aConfig::default(),
         );
         handler.set_keypair(keypair);
+        let mlkem_key = KasMlKemKey::generate().unwrap();
+        let mlkem_public_pem = mlkem_key.public_key_pem().to_string();
+        let mlkem_kid = mlkem_key.kid().to_string();
+        handler.set_mlkem_key(mlkem_key);
 
         Fixture {
             handler,
             kas_public,
+            mlkem_public_pem,
+            mlkem_kid,
             caller_did,
             token_json: token.to_json().unwrap(),
         }
@@ -498,6 +447,8 @@ mod tests {
             policy,
             delegation_token: f.token_json.clone(),
             client_public_key: client.public_key_base64(),
+            key_type: None,
+            kid: None,
         }
     }
 
@@ -720,6 +671,198 @@ mod tests {
             open(&response.entity_wrapped_key, &client, &f.kas_public),
             dek
         );
+    }
+
+    /// A payload key wrapped to the KAS's ML-KEM-1024 key the way a writer
+    /// wraps it, and the rewrap request a reader holding `client` sends.
+    fn mlkem_request(
+        f: &Fixture,
+        policy: String,
+        client_public_key: String,
+    ) -> (KasRewrapRequest, [u8; 32]) {
+        let dek = [7u8; 32];
+        let wrapped_key = opentdf_crypto::wrap_key_with_mlkem(&f.mlkem_public_pem, &dek).unwrap();
+        let request = KasRewrapRequest {
+            wrapped_key,
+            policy_binding: spec_binding(&dek, &policy),
+            policy,
+            delegation_token: f.token_json.clone(),
+            client_public_key,
+            key_type: Some(MLKEM_WRAPPED_KEY_TYPE.to_string()),
+            kid: Some(f.mlkem_kid.clone()),
+        };
+        (request, dek)
+    }
+
+    fn mlkem_client(level: opentdf_crypto::MlKemLevel) -> opentdf_kas::KasMlKemKeypair {
+        opentdf_kas::KasMlKemKeypair::generate(level).unwrap()
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn public_key_serves_the_mlkem_1024_key_when_asked_for_it() {
+        let f = fixture(&[ADMIN]);
+
+        let response = f
+            .handler
+            .handle_public_key(KasPublicKeyRequest {
+                algorithm: Some(MLKEM_1024_ALGORITHM.to_string()),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(response.algorithm, "mlkem:1024");
+        assert_eq!(response.key_id, f.mlkem_kid);
+        assert_eq!(response.public_key, f.mlkem_public_pem);
+        assert_eq!(
+            opentdf_kas::client_public_key_level(&response.public_key),
+            Some(opentdf_crypto::MlKemLevel::Kem1024)
+        );
+
+        // A caller that names no algorithm still gets the EC key.
+        let unnamed = f
+            .handler
+            .handle_public_key(KasPublicKeyRequest::default())
+            .await
+            .unwrap();
+        assert_eq!(unnamed.algorithm, "ec:secp256r1");
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_releases_an_mlkem_wrapped_dek_under_an_mlkem_1024_session_key() {
+        let f = fixture(&[ADMIN]);
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+        let (request, dek) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+
+        let response = f
+            .handler
+            .handle_rewrap(request, &f.caller_did)
+            .await
+            .unwrap();
+
+        let rewrapped = general_purpose::STANDARD
+            .decode(&response.entity_wrapped_key)
+            .unwrap();
+        let opened = opentdf_kas::mlkem_unwrap(&rewrapped, &client).unwrap();
+        assert_eq!(opened.as_slice(), dek);
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_refuses_to_release_an_mlkem_wrapped_dek_under_another_kind_of_key() {
+        let f = fixture(&[ADMIN]);
+        let smaller = mlkem_client(opentdf_crypto::MlKemLevel::Kem768);
+        let classical = KasEcKeypair::generate().public_key_base64();
+
+        for session_key in [smaller.public_key_pem().to_string(), classical] {
+            let (request, _) = mlkem_request(&f, policy_requiring("admin"), session_key);
+            let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+            assert!(
+                matches!(result, Err(KasError::InvalidKeyFormat(_))),
+                "{result:?}"
+            );
+        }
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_refuses_an_mlkem_request_for_a_key_this_kas_does_not_hold() {
+        let f = fixture(&[ADMIN]);
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+        let (mut request, _) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+        request.kid = Some("mlkem1024-0000000000000000".to_string());
+
+        let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+        assert!(matches!(result, Err(KasError::UnknownKey(_))), "{result:?}");
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_checks_binding_and_entitlement_for_an_mlkem_wrapped_dek() {
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+
+        // The policy is swapped for one the caller satisfies; the binding
+        // was made over the policy the data was sealed with.
+        let f = fixture(&[ADMIN]);
+        let (mut swapped, _) = mlkem_request(
+            &f,
+            policy_requiring("owner"),
+            client.public_key_pem().to_string(),
+        );
+        swapped.policy = policy_requiring("admin");
+        let result = f.handler.handle_rewrap(swapped, &f.caller_did).await;
+        assert!(
+            matches!(result, Err(KasError::PolicyBindingInvalid(_))),
+            "{result:?}"
+        );
+
+        // A valid binding still needs the entitlement.
+        let f = fixture(&[]);
+        let (request, _) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+        let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+        assert!(matches!(result, Err(KasError::AccessDenied)), "{result:?}");
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn rewrap_refuses_a_key_type_it_does_not_know() {
+        let f = fixture(&[ADMIN]);
+        let client = mlkem_client(opentdf_crypto::MlKemLevel::Kem1024);
+        let (mut request, _) = mlkem_request(
+            &f,
+            policy_requiring("admin"),
+            client.public_key_pem().to_string(),
+        );
+        request.key_type = Some("wrapped".to_string());
+
+        let result = f.handler.handle_rewrap(request, &f.caller_did).await;
+        assert!(
+            matches!(result, Err(KasError::InvalidKeyFormat(_))),
+            "{result:?}"
+        );
+    }
+
+    #[spec("TDF-014")]
+    #[tokio::test]
+    async fn a_kas_with_no_mlkem_key_says_so() {
+        let mut handler = KasA2aHandler::new(vec![], KasA2aConfig::default());
+        handler.set_keypair(KasKeypair::generate());
+
+        let result = handler
+            .handle_public_key(KasPublicKeyRequest {
+                algorithm: Some(MLKEM_1024_ALGORITHM.to_string()),
+            })
+            .await;
+        assert!(matches!(result, Err(KasError::KeypairNotConfigured)));
+    }
+
+    #[spec("TDF-014")]
+    #[test]
+    fn an_mlkem_key_keeps_its_id_across_a_reload_and_differs_from_another_key() {
+        let key = KasMlKemKey::generate().unwrap();
+        let reloaded = KasMlKemKey::from_private_key_bytes(key.private_key_bytes()).unwrap();
+        assert_eq!(reloaded.kid(), key.kid());
+        assert_eq!(reloaded.public_key_pem(), key.public_key_pem());
+        assert!(key.kid().starts_with("mlkem1024-"));
+
+        assert_ne!(KasMlKemKey::generate().unwrap().kid(), key.kid());
+        assert!(matches!(
+            KasMlKemKey::from_private_key_bytes(&[0u8; 32]),
+            Err(KasError::InvalidKeyFormat(_))
+        ));
     }
 
     #[spec("TDFS-011")]

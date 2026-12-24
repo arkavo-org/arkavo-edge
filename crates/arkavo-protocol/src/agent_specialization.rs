@@ -244,13 +244,13 @@ mod tdf_io {
     /// Build a TDF Policy that gates bundle decryption on the recipient agent's DID.
     ///
     /// The policy carries one attribute
-    /// (`https://attr.arkavo.com/role/specialist`) so the KAS knows
+    /// (`https://arkavo.net/attr/role/specialist`) so the KAS knows
     /// the payload is intended for a SwarmKit role; the recipient DID
     /// is added to the dissemination list so only that agent can rewrap.
     pub fn bundle_policy_for_recipient(recipient_did: &str) -> Result<Policy, BundleTdfError> {
         PolicyBuilder::new()
             .id(&format!("swarmkit:bundle:{recipient_did}"))
-            .attribute_single("https://attr.arkavo.com/role", "specialist")
+            .attribute_single("https://arkavo.net/attr/role", "specialist")
             .add_dissemination(recipient_did)
             .build()
             .map_err(BundleTdfError::Policy)
@@ -319,6 +319,30 @@ mod tdf_io {
             let original_bytes = bundle.to_canonical_json().expect("ser");
             let recovered_bytes = recovered.to_canonical_json().expect("ser");
             assert_eq!(original_bytes, recovered_bytes);
+        }
+
+        /// Regression: the bundle policy named an attribute the sealer
+        /// refuses, so no bundle was ever sealed outside the mock.
+        #[spec("SK-071")]
+        #[tokio::test]
+        async fn a_bundle_sealed_by_the_real_sealer_opens_with_the_kas_key() {
+            let bundle = sample_bundle();
+            let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+            let svc =
+                arkavo_tdf::OpenTdfService::with_kas_key("https://kas.example.com", kas.wrap_key());
+
+            let tdf = wrap_bundle(&bundle, &svc, "did:web:agent-7.arkavo.net")
+                .await
+                .expect("wrap");
+
+            assert_eq!(
+                tdf.encryption_information.key_access[0].access_type,
+                "mlkem-wrapped"
+            );
+            assert_eq!(
+                kas.open(&tdf).unwrap(),
+                bundle.to_canonical_json().expect("ser")
+            );
         }
 
         #[spec("SK-072")]

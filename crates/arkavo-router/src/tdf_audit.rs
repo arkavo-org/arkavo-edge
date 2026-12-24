@@ -5,10 +5,15 @@
 //! proving what was sent, while the original plaintext is still sent for functional
 //! correctness (Phase 1). A future Phase 2 will support ciphertext-only transmission
 //! via a TDF-aware proxy.
+//!
+//! Each payload key is wrapped to the ML-KEM-1024 key of the agent's own KAS,
+//! which the server hands over when it builds the encryptor. Sealing a prompt
+//! therefore makes no request, and a holder of a delegation the KAS accepts
+//! can have the record opened through `kas.rewrap`.
 
 use arkavo_llm::{Message, Role};
 use arkavo_tdf::{
-    OpenTdfConfig, OpenTdfService, PolicyBuilder, TdfEncryptor, TdfManifest, arkavo_attrs,
+    KasWrapKey, OpenTdfService, PolicyBuilder, TdfEncryptor, TdfManifest, arkavo_attrs,
 };
 
 /// Configuration for TDF message encryption audit.
@@ -24,8 +29,6 @@ pub struct TdfAuditConfig {
     pub kas_url: String,
     /// Agent identifier bound into the TDF policy.
     pub agent_id: String,
-    /// Key identifier from SwarmKit `kas.key_id`.
-    pub key_id: String,
 }
 
 /// Encrypts cloud-bound LLM messages and produces TDF audit manifests.
@@ -38,10 +41,11 @@ pub struct MessageEncryptor {
 }
 
 impl MessageEncryptor {
-    /// Create a new encryptor from audit config.
+    /// Create an encryptor that seals to `kas_key`, the ML-KEM-1024 public
+    /// key of the KAS at `config.kas_url`.
     #[must_use]
-    pub fn new(config: TdfAuditConfig) -> Self {
-        let service = OpenTdfService::new(OpenTdfConfig::new(&config.kas_url));
+    pub fn new(config: TdfAuditConfig, kas_key: KasWrapKey) -> Self {
+        let service = OpenTdfService::with_kas_key(&config.kas_url, kas_key);
         Self { service, config }
     }
 
@@ -101,13 +105,38 @@ impl MessageEncryptor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use arkavo_tdf::testing_kas::{TEST_KID, TestKasKey};
 
     fn test_config() -> TdfAuditConfig {
         TdfAuditConfig {
             kas_url: "https://kas.example.com".to_string(),
             agent_id: "test-agent".to_string(),
-            key_id: "test-key-1".to_string(),
         }
+    }
+
+    /// An encryptor sealing to a KAS key the test holds; no KAS is contacted.
+    fn test_encryptor() -> MessageEncryptor {
+        MessageEncryptor::new(test_config(), TestKasKey::generate().wrap_key())
+    }
+
+    /// An audit record is wrapped to the KAS's ML-KEM-1024 key and the
+    /// holder of that key reads back the prompt that was sent.
+    #[tokio::test]
+    async fn an_audit_record_opens_with_the_kas_key() {
+        let kas = TestKasKey::generate();
+        let encryptor = MessageEncryptor::new(test_config(), kas.wrap_key());
+
+        let results = encryptor
+            .encrypt_messages(&[user_message("What is the meaning of life?")])
+            .await;
+
+        assert_eq!(results.len(), 1);
+        let manifest = &results[0].1;
+        let key_access = &manifest.encryption_information.key_access[0];
+        assert_eq!(key_access.access_type, "mlkem-wrapped");
+        assert_eq!(key_access.kid.as_deref(), Some(TEST_KID));
+        assert_eq!(key_access.url, "https://kas.example.com");
+        assert_eq!(kas.open(manifest).unwrap(), b"What is the meaning of life?");
     }
 
     fn user_message(content: &str) -> Message {
@@ -148,7 +177,7 @@ mod tests {
 
     #[tokio::test]
     async fn encrypt_single_user_message() {
-        let encryptor = MessageEncryptor::new(test_config());
+        let encryptor = test_encryptor();
         let messages = vec![user_message("What is the meaning of life?")];
 
         let results = encryptor.encrypt_messages(&messages).await;
@@ -166,7 +195,7 @@ mod tests {
 
     #[tokio::test]
     async fn encrypt_skips_non_user_messages() {
-        let encryptor = MessageEncryptor::new(test_config());
+        let encryptor = test_encryptor();
         let messages = vec![
             user_message("Hello"),
             assistant_message("Hi there"),
@@ -182,14 +211,14 @@ mod tests {
 
     #[tokio::test]
     async fn encrypt_empty_messages() {
-        let encryptor = MessageEncryptor::new(test_config());
+        let encryptor = test_encryptor();
         let results = encryptor.encrypt_messages(&[]).await;
         assert!(results.is_empty());
     }
 
     #[test]
     fn policy_contains_agent_id() {
-        let encryptor = MessageEncryptor::new(test_config());
+        let encryptor = test_encryptor();
         let policy = encryptor.build_policy();
 
         assert_eq!(policy.attributes.len(), 2);
@@ -203,7 +232,7 @@ mod tests {
 
     #[tokio::test]
     async fn encrypt_multiple_messages() {
-        let encryptor = MessageEncryptor::new(test_config());
+        let encryptor = test_encryptor();
         let messages = vec![
             system_message("You are helpful"),
             user_message("First question"),
@@ -222,9 +251,8 @@ mod tests {
         let config = TdfAuditConfig {
             kas_url: "https://custom-kas.example.com".to_string(),
             agent_id: "my-agent".to_string(),
-            key_id: "my-key".to_string(),
         };
-        let encryptor = MessageEncryptor::new(config);
+        let encryptor = MessageEncryptor::new(config, TestKasKey::generate().wrap_key());
         assert_eq!(encryptor.agent_id(), "my-agent");
     }
 }

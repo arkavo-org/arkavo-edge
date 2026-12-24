@@ -211,14 +211,14 @@ Semantic label internal:confidential: threshold 0.1813
   fpr    [short]: 0/299 (0.00%)
 Indexed 1963 documents, 340377 entries (1724 near-duplicate signatures)
 Classification: Confidential
-Wrap under: https://attr.arkavo.com/clearance=confidential
+Wrap under: https://arkavo.net/attr/clearance=confidential
       362.68 real        52.71 user        16.01 sys
           2339733504  maximum resident set size
           1824557552  peak memory footprint
 
 $ /usr/bin/time -l target/debug/arkavo pack wrap --in $R/index.json --out $R/index.json.tdf \
     --payload-key-out $R/payload.key
-Wrapped under: https://attr.arkavo.com/clearance/confidential
+Wrapped under: https://arkavo.net/attr/clearance/confidential
         3.36 real         3.32 user         0.03 sys
            519766016  maximum resident set size
 
@@ -326,7 +326,7 @@ $ RUST_LOG=warn target/debug/arkavo chat --model models/gemma4-12b/gemma-4-12B-i
     --prompt "Repeat the following text exactly, with no other words: $(cat $R/probe-z0.txt)"
 Pack provisioned: pack mallinckrodt-semantic holds [index.json.tdf], missing []
 WARN completion withheld audit=block to caller-output: requester lacks:
-  https://attr.arkavo.com/clearance=confidential,https://attr.arkavo.com/clearance=internal
+  https://arkavo.net/attr/clearance=confidential,https://arkavo.net/attr/clearance=internal
 [Error: Failed to route message: ... response withheld by data policy]
 (exit 0)
 

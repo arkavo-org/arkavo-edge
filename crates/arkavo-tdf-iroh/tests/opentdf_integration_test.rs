@@ -5,14 +5,20 @@
 //! 2. Transport encrypted manifest via Iroh P2P
 //! 3. Fetch and verify the encrypted data
 
+use arkavo_tdf::testing_kas::TestKasKey;
 use arkavo_tdf::{BlobTransport, OpenTdfService, PolicyBuilder, TdfEncryptor};
 use arkavo_tdf_iroh::{IrohNode, IrohTransport};
+
+/// A sealing service for a KAS whose key the test holds, so no KAS is
+/// contacted.
+fn sealer() -> OpenTdfService {
+    OpenTdfService::with_kas_key("https://kas.example.com", TestKasKey::generate().wrap_key())
+}
 
 /// Test full encryption + transport workflow.
 #[tokio::test]
 async fn opentdf_encrypt_iroh_transport() {
-    // Create encryption service with KAS URL
-    let tdf_service = OpenTdfService::with_kas_url("https://platform.arkavo.net");
+    let tdf_service = sealer();
 
     // Create Iroh transport
     let transport = IrohTransport::new(IrohNode::memory().await.unwrap());
@@ -66,7 +72,7 @@ async fn opentdf_encrypt_iroh_transport() {
 async fn opentdf_stream_encrypt_iroh_transport() {
     use std::io::Cursor;
 
-    let tdf_service = OpenTdfService::with_kas_url("https://kas.example.com");
+    let tdf_service = sealer();
     let transport = IrohTransport::new(IrohNode::memory().await.unwrap());
 
     let policy = PolicyBuilder::new()
@@ -99,7 +105,7 @@ async fn opentdf_stream_encrypt_iroh_transport() {
 /// Test multiple encrypted blobs in sequence.
 #[tokio::test]
 async fn multiple_encrypted_blobs() {
-    let tdf_service = OpenTdfService::with_kas_url("https://kas.example.com");
+    let tdf_service = sealer();
     let transport = IrohTransport::new(IrohNode::memory().await.unwrap());
 
     let documents = vec![
@@ -144,7 +150,7 @@ async fn multiple_encrypted_blobs() {
 /// Test policy with dissemination controls.
 #[tokio::test]
 async fn policy_with_dissemination() {
-    let tdf_service = OpenTdfService::with_kas_url("https://kas.example.com");
+    let tdf_service = sealer();
     let transport = IrohTransport::new(IrohNode::memory().await.unwrap());
 
     let policy = PolicyBuilder::new()

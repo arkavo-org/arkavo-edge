@@ -34,6 +34,7 @@ impl PayloadKeyWrapper for MockWrapper {
             kid: Some("kas-key-1".to_string()),
             // Stands in for an RSA-OAEP wrap; the reader side is mocked too.
             wrapped_key: base64::engine::general_purpose::STANDARD.encode(payload_key),
+            wrap: arkavo_gguf_tdf::KeyWrap::Wrapped,
         })
     }
 }

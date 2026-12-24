@@ -57,6 +57,7 @@ tempfile = { workspace = true }
 criterion = { workspace = true }
 arkavo-test-macros = { path = "../arkavo-test-macros" }
 arkavo-tls = { path = "../arkavo-tls", features = ["fallback-aws-lc-rs"] }
+arkavo-tdf = { path = "../arkavo-tdf", features = ["opentdf", "testing-kas"] }
 
 [features]
 default = ["iroh", "code-tools"]

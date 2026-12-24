@@ -85,8 +85,8 @@ roles:
           - "github_pr_watch"
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/planner"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/planner"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs:
       - to: "pr_reviewer"
@@ -147,8 +147,8 @@ roles:
           - "github_ci_status"
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/critic"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/critic"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs: []
     context_scope:
@@ -202,8 +202,8 @@ roles:
           - "github_ci_status"
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/operator"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/operator"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs: []
     context_scope:
@@ -262,8 +262,8 @@ roles:
           - "github_org_repos"
     tdf_attribute_release_policy:
       attributes:
-        - "https://attr.arkavo.com/role/maintainer"
-        - "https://attr.arkavo.com/clearance/internal"
+        - "https://arkavo.net/attr/role/maintainer"
+        - "https://arkavo.net/attr/clearance/internal"
       rule: "allOf"
     handoffs: []
     context_scope:

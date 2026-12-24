@@ -33,6 +33,12 @@ struct ChainFixture {
 /// Build a two-level delegation chain (root -> intermediate -> caller)
 /// signed with real Ed25519 keypairs.
 fn make_chain() -> ChainFixture {
+    make_chain_granting(&[ROLE_ADMIN_FQN])
+}
+
+/// The same chain, delegating `entitlements` down to the caller.
+fn make_chain_granting(entitlements: &[&str]) -> ChainFixture {
+    let entitlements: Vec<String> = entitlements.iter().map(|e| (*e).to_string()).collect();
     let root_key = AgentKeypair::generate();
     let root_did = root_key.public_key().to_did_key();
     let intermediate_key = AgentKeypair::generate();
@@ -43,7 +49,7 @@ fn make_chain() -> ChainFixture {
     let mut parent = DelegationToken {
         issuer_did: root_did.clone(),
         subject_did: intermediate_did.clone(),
-        entitlements: vec![ROLE_ADMIN_FQN.to_string()],
+        entitlements: entitlements.clone(),
         expires_at: Utc::now() + Duration::hours(1),
         signature: String::new(),
         parent: None,
@@ -53,7 +59,7 @@ fn make_chain() -> ChainFixture {
     let mut leaf = DelegationToken {
         issuer_did: intermediate_did,
         subject_did: caller_did.clone(),
-        entitlements: vec![ROLE_ADMIN_FQN.to_string()],
+        entitlements: entitlements.clone(),
         expires_at: Utc::now() + Duration::hours(1),
         signature: String::new(),
         parent: Some(Box::new(parent)),
@@ -175,6 +181,8 @@ fn make_rewrap_request(delegation_token: String, kas: &KasKeypair) -> KasRewrapR
         policy,
         delegation_token,
         client_public_key: client_key.public_key_base64(),
+        key_type: None,
+        kid: None,
     }
 }
 
@@ -238,5 +246,81 @@ async fn rewrap_denied_when_no_roots_configured() {
     assert!(matches!(
         result,
         Err(KasError::Delegation(DelegationError::NoTrustedRoot))
+    ));
+}
+
+/// TDF-014: a prompt recorded for the audit trail is sealed to the agent
+/// KAS's ML-KEM-1024 key, and a caller the KAS accepts reads it back: the
+/// record's key access object goes to `kas.rewrap` with an ML-KEM-1024
+/// session key, and the released key opens the payload.
+#[tokio::test]
+async fn an_audit_record_opens_through_the_agent_kas() {
+    use arkavo_tdf::{KasMlKemKey, KasWrapKey, MLKEM_WRAPPED_KEY_TYPE};
+    use opentdf_crypto::MlKemLevel;
+    use opentdf_kas::{KasMlKemKeypair, mlkem_unwrap};
+
+    const PROMPT: &str = "Summarise the quarterly report";
+    let chain = make_chain_granting(&[
+        "https://arkavo.net/attr/agent-id/value/audit-agent",
+        "https://arkavo.net/attr/role/value/cloud-prompt",
+    ]);
+    // A second caller the KAS also trusts, delegated another attribute.
+    let stranger = make_chain();
+    let trusted_roots =
+        trusted_roots_from_config(&load_kas_config(&[&chain.root_did, &stranger.root_did]));
+    let mut handler = KasA2aHandler::new(trusted_roots, KasA2aConfig::default());
+    let kas_key = KasMlKemKey::generate().unwrap();
+    let wrap_key = KasWrapKey::new(kas_key.kid(), kas_key.public_key_pem()).unwrap();
+    handler.set_mlkem_key(kas_key);
+
+    let encryptor = arkavo_router::MessageEncryptor::new(
+        arkavo_router::TdfAuditConfig {
+            kas_url: "http://127.0.0.1:8360".to_string(),
+            agent_id: "audit-agent".to_string(),
+        },
+        wrap_key,
+    );
+    let records = encryptor
+        .encrypt_messages(&[arkavo_llm::Message {
+            role: arkavo_llm::Role::User,
+            content: PROMPT.to_string(),
+            ..Default::default()
+        }])
+        .await;
+    let [(_, record)] = records.as_slice() else {
+        panic!("one prompt gives one record, got {}", records.len());
+    };
+
+    let info = &record.encryption_information;
+    let key_access = &info.key_access[0];
+    assert_eq!(key_access.access_type, MLKEM_WRAPPED_KEY_TYPE);
+    let reader = KasMlKemKeypair::generate(MlKemLevel::Kem1024).unwrap();
+    let request = KasRewrapRequest {
+        wrapped_key: key_access.wrapped_key.clone(),
+        policy_binding: key_access.policy_binding.clone(),
+        policy: info.policy.clone(),
+        delegation_token: chain.delegation_token.clone(),
+        client_public_key: reader.public_key_pem().to_string(),
+        key_type: Some(key_access.access_type.clone()),
+        kid: key_access.kid.clone(),
+    };
+
+    let response = handler
+        .handle_rewrap(request.clone(), &chain.caller_did)
+        .await
+        .expect("a caller holding the record's attributes is given its key");
+    let released = BASE64.decode(&response.entity_wrapped_key).unwrap();
+    let payload_key = mlkem_unwrap(&released, &reader).unwrap();
+    assert_eq!(
+        arkavo_tdf::testing_kas::open_with_payload_key(record, &payload_key).unwrap(),
+        PROMPT.as_bytes()
+    );
+
+    // A caller without the record's attributes is given nothing.
+    let mut refused = request;
+    refused.delegation_token = stranger.delegation_token.clone();
+    assert!(matches!(
+        handler.handle_rewrap(refused, &stranger.caller_did).await,
+        Err(KasError::AccessDenied)
     ));
 }

@@ -145,7 +145,9 @@ p256 = { workspace = true, features = ["pem"] }
 arkavo-crypto = { path = "../arkavo-crypto" }
 arkavo-server = { path = "../arkavo-server" }
 arkavo-test-macros = { path = "../arkavo-test-macros" }
-arkavo-tdf = { path = "../arkavo-tdf", features = ["opentdf", "testing"] }
+# `testing-kas`: the bundle test seals with the real sealer, to a KAS key the
+# test holds, and opens the result.
+arkavo-tdf = { path = "../arkavo-tdf", features = ["opentdf", "testing", "testing-kas"] }
 arkavo-tls = { path = "../arkavo-tls", features = ["fallback-aws-lc-rs"] }
 # WS-D data-plane round-trip test: stage on one Iroh node, fetch on another.
 arkavo-tdf-iroh = { path = "../arkavo-tdf-iroh" }

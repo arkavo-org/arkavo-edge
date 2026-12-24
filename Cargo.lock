@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-cli",
  "serde_json",
@@ -524,7 +524,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-adaptation"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-arp",
  "rand 0.8.6",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-agent"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-crypto",
@@ -556,7 +556,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-agent-auth"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-test-macros",
@@ -577,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-agui"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-adaptation",
@@ -598,6 +598,7 @@ dependencies = [
  "arkavo-router",
  "arkavo-swarmkit",
  "arkavo-swarmkit-runtime",
+ "arkavo-tdf",
  "arkavo-test-macros",
  "arkavo-tls",
  "arkavo-ui-generator",
@@ -627,7 +628,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-agui-protocol"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "chrono",
@@ -637,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-arp"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "serde",
@@ -646,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-arp-runtime"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-adaptation",
  "arkavo-arp",
@@ -662,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-attestation"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-device-identity",
@@ -677,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-authorization"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "arkavo-tls",
@@ -698,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-autolearn"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-crypto",
@@ -724,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-browser"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -744,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-budget"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-dataflow",
@@ -760,7 +761,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-cef"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-observability",
  "async-trait",
@@ -777,7 +778,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-cli"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-agent-auth",
@@ -845,6 +846,8 @@ dependencies = [
  "mdns-sd",
  "noyalib-serde-yaml",
  "opentdf",
+ "opentdf-crypto",
+ "opentdf-kas",
  "rand 0.8.6",
  "regex",
  "reqwest 0.12.28",
@@ -864,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-config-bundle"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "chrono",
  "serde",
@@ -876,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-config-encryption"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-config-bundle",
  "arkavo-test-macros",
@@ -893,7 +896,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-config-transport"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-config-bundle",
  "arkavo-config-encryption",
@@ -911,7 +914,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-context"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-llm",
  "arkavo-tdf",
@@ -927,7 +930,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-critic"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-evofabric",
  "arkavo-llm",
@@ -951,12 +954,12 @@ dependencies = [
 
 [[package]]
 name = "arkavo-crypto"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "base64 0.22.1",
  "bs58",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "hex",
  "p256",
  "proptest",
@@ -968,14 +971,14 @@ dependencies = [
 
 [[package]]
 name = "arkavo-cwt"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "arkavo-tls",
  "base64 0.22.1",
  "ciborium",
  "coset",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "p256",
  "rand 0.8.6",
  "reqwest 0.12.28",
@@ -987,7 +990,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-dataflow"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1022,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-debugger"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-events",
  "arkavo-memory",
@@ -1039,7 +1042,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-deepseek"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-test-macros",
@@ -1060,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-device-identity"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-test-macros",
@@ -1077,7 +1080,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-dispatch-gate"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-permit",
@@ -1088,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-ensemble"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-sat",
  "arkavo-sbe",
@@ -1104,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-events"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "chrono",
@@ -1117,7 +1120,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-evofabric"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-test-macros",
@@ -1142,7 +1145,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-fingerprint"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-protocol",
  "arkavo-test-macros",
@@ -1157,7 +1160,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-gemini"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "arkavo-tls",
@@ -1180,11 +1183,13 @@ dependencies = [
 
 [[package]]
 name = "arkavo-gguf-tdf"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "base64 0.22.1",
  "opentdf",
+ "opentdf-crypto",
+ "opentdf-kas",
  "rand 0.8.6",
  "reqwest 0.12.28",
  "serde",
@@ -1201,7 +1206,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-git"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-process-env",
  "arkavo-test-macros",
@@ -1212,7 +1217,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-github"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-memory",
@@ -1233,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-gossip"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-test-macros",
@@ -1251,7 +1256,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-hrm"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-context",
@@ -1274,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-identity"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
  "arkavo-tls",
@@ -1296,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-image-gen"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-mcp",
  "arkavo-mcp-tools",
@@ -1325,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-kimi"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-test-macros",
@@ -1347,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-knowledge-pack"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-fingerprint",
@@ -1371,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-kv-cache"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-llama-cpp",
  "arkavo-test-macros",
@@ -1385,11 +1390,11 @@ dependencies = [
 
 [[package]]
 name = "arkavo-lesson-synthesis"
-version = "0.110.1"
+version = "0.111.0"
 
 [[package]]
 name = "arkavo-llama-cpp"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-gguf-tdf",
  "arkavo-llama-cpp-sys",
@@ -1401,7 +1406,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-llama-cpp-sys"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "bindgen 0.69.5",
  "cc",
@@ -1411,7 +1416,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-llm"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-budget",
@@ -1457,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-market"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-agent-auth",
  "arkavo-crypto",
@@ -1480,7 +1485,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-test-macros",
@@ -1495,7 +1500,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-bench"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-context",
  "arkavo-gemini",
@@ -1521,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-claude"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anthropic-agent-sdk",
  "anyhow",
@@ -1546,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-code-search"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -1569,7 +1574,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-identity"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-device-identity",
@@ -1589,7 +1594,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-macos"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-git",
  "arkavo-mcp",
@@ -1620,7 +1625,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-mesh"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-mcp",
@@ -1642,7 +1647,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-proxy"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-dispatch-gate",
@@ -1661,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-runtime"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-llm",
@@ -1689,7 +1694,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-tools"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-browser",
  "arkavo-git",
@@ -1725,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-mcp-workspace"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-mcp",
  "arkavo-process-env",
@@ -1739,7 +1744,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-memory"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-events",
@@ -1762,7 +1767,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-observability"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -1784,7 +1789,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-openclaw"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-protocol",
@@ -1793,7 +1798,7 @@ dependencies = [
  "base64 0.22.1",
  "dashmap",
  "dirs 6.0.0",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "futures",
  "hex",
  "rand 0.8.6",
@@ -1811,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-orchestrator"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -1858,7 +1863,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-permit"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-cwt",
@@ -1866,7 +1871,7 @@ dependencies = [
  "blake3",
  "ciborium",
  "coset",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "hex",
  "p256",
  "serde_json",
@@ -1876,7 +1881,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-policy-cache"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-arp",
  "dashmap",
@@ -1886,14 +1891,14 @@ dependencies = [
 
 [[package]]
 name = "arkavo-process-env"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-test-macros",
 ]
 
 [[package]]
 name = "arkavo-protocol"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -1961,7 +1966,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-qwen"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-tls",
  "async-trait",
@@ -1980,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-registration"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-device-identity",
@@ -1995,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-repo"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-git",
@@ -2014,7 +2019,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-router"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-context",
@@ -2033,16 +2038,19 @@ dependencies = [
  "arkavo-tls",
  "arkavo-torg-circuits",
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "criterion",
  "dashmap",
  "dirs 6.0.0",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "futures",
  "glob",
  "hf-hub 0.5.0 (git+https://github.com/huggingface/hf-hub?rev=cc015aa814e46ef880b57e6c955674f9fcc5084b)",
  "noyalib-serde-yaml",
  "opentdf",
+ "opentdf-crypto",
+ "opentdf-kas",
  "rand 0.8.6",
  "rand_distr",
  "regex",
@@ -2060,11 +2068,12 @@ dependencies = [
  "torg-serde",
  "tracing",
  "uuid",
+ "wiremock",
 ]
 
 [[package]]
 name = "arkavo-routines"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-mcp",
  "async-trait",
@@ -2078,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-sat"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "lru",
  "serde",
@@ -2091,7 +2100,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-sbe"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "async-trait",
@@ -2109,7 +2118,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-security"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-test-macros",
@@ -2138,7 +2147,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-sentinel"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-fingerprint",
  "arkavo-gguf-tdf",
@@ -2155,7 +2164,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-server"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-agent",
@@ -2203,7 +2212,7 @@ dependencies = [
  "clap",
  "crossbeam-queue",
  "dashmap",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "futures",
  "governor",
  "hex",
@@ -2217,6 +2226,8 @@ dependencies = [
  "metrics-exporter-prometheus",
  "notify",
  "noyalib-serde-yaml",
+ "opentdf-crypto",
+ "opentdf-kas",
  "rand 0.8.6",
  "reqwest 0.12.28",
  "rustls",
@@ -2242,7 +2253,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-session"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-arp",
@@ -2277,7 +2288,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-shadow-consolidation"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-lesson-synthesis",
@@ -2296,7 +2307,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-snpe"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -2309,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-swarmkit"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-process-env",
@@ -2326,7 +2337,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-swarmkit-delegation"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-swarmkit",
@@ -2344,7 +2355,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-swarmkit-runtime"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-agent-auth",
  "arkavo-agui",
@@ -2357,7 +2368,7 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "dirs 6.0.0",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "parking_lot",
  "serde",
  "serde_json",
@@ -2371,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tasks"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-hrm",
@@ -2390,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tdf"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "aes-gcm",
  "arkavo-crypto",
@@ -2404,6 +2415,7 @@ dependencies = [
  "hkdf 0.12.4",
  "hmac 0.12.1",
  "opentdf",
+ "opentdf-crypto",
  "opentdf-kas",
  "reqwest 0.12.28",
  "schemars 0.8.22",
@@ -2415,12 +2427,13 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "wiremock",
  "zeroize",
 ]
 
 [[package]]
 name = "arkavo-tdf-iroh"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-tdf",
  "arkavo-test-macros",
@@ -2439,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-terminal"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-dataflow",
@@ -2465,7 +2478,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-test-macros"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2476,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-titan"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-sbe",
  "arkavo-test-macros",
@@ -2489,7 +2502,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-tls"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "crypto-profile-awslc4",
  "opentdf",
@@ -2503,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-torg"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-llama-cpp",
  "dirs 6.0.0",
@@ -2515,7 +2528,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-torg-circuits"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "parking_lot",
  "torg-core",
@@ -2524,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-trust"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-crypto",
  "arkavo-test-macros",
@@ -2539,7 +2552,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-ucp"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-budget",
  "arkavo-mcp",
@@ -2558,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-ui-core"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-agui",
@@ -2574,7 +2587,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-ui-generator"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "anyhow",
  "arkavo-browser",
@@ -2601,7 +2614,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-validation"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "arkavo-arp",
  "arkavo-test-macros",
@@ -2616,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "arkavo-wallet"
-version = "0.110.1"
+version = "0.111.0"
 dependencies = [
  "bip39",
  "bs58",
@@ -4007,22 +4020,6 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "4.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "curve25519-dalek-derive",
- "digest 0.10.7",
- "fiat-crypto 0.2.9",
- "rustc_version 0.4.1",
- "subtle",
- "zeroize",
-]
-
-[[package]]
-name = "curve25519-dalek"
 version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
@@ -4031,7 +4028,7 @@ dependencies = [
  "cpufeatures 0.3.0",
  "curve25519-dalek-derive",
  "digest 0.11.3",
- "fiat-crypto 0.3.0",
+ "fiat-crypto",
  "rand_core 0.10.1",
  "rustc_version 0.4.1",
  "serde",
@@ -4495,16 +4492,6 @@ dependencies = [
 
 [[package]]
 name = "ed25519"
-version = "2.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
-dependencies = [
- "pkcs8 0.10.2",
- "signature 2.2.0",
-]
-
-[[package]]
-name = "ed25519"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
@@ -4516,26 +4503,12 @@ dependencies = [
 
 [[package]]
 name = "ed25519-dalek"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
-dependencies = [
- "curve25519-dalek 4.1.3",
- "ed25519 2.2.3",
- "serde",
- "sha2 0.10.9",
- "subtle",
- "zeroize",
-]
-
-[[package]]
-name = "ed25519-dalek"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
- "curve25519-dalek 5.1.0",
- "ed25519 3.0.0",
+ "curve25519-dalek",
+ "ed25519",
  "rand_core 0.10.1",
  "serde",
  "sha2 0.11.0",
@@ -4889,12 +4862,6 @@ dependencies = [
  "rand_core 0.10.1",
  "subtle",
 ]
-
-[[package]]
-name = "fiat-crypto"
-version = "0.2.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
 name = "fiat-crypto"
@@ -6165,7 +6132,7 @@ dependencies = [
  "ctutils",
  "data-encoding",
  "derive_more",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "futures-util",
  "getrandom 0.4.3",
  "http",
@@ -6207,11 +6174,11 @@ version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ae9092be76c9f5429776ab3394f5a5a78dc19dc2524267e884a5b9781546c3f"
 dependencies = [
- "curve25519-dalek 5.1.0",
+ "curve25519-dalek",
  "data-encoding",
  "data-encoding-macro",
  "derive_more",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "getrandom 0.4.3",
  "n0-error",
  "rand 0.10.1",
@@ -8115,19 +8082,21 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 
 [[package]]
 name = "opentdf"
-version = "0.19.0"
-source = "git+https://github.com/arkavo-org/opentdf-rs?rev=6a54fb94acdf58f9559764c112c442528de9e5ee#6a54fb94acdf58f9559764c112c442528de9e5ee"
+version = "0.26.1"
+source = "git+https://github.com/arkavo-org/opentdf-rs?rev=5b49cbeda45c52b2165981dfc9b333162768ff32#5b49cbeda45c52b2165981dfc9b333162768ff32"
 dependencies = [
  "aes-gcm",
  "aws-lc-rs",
  "base64 0.22.1",
- "ed25519-dalek 2.2.0",
+ "curve25519-dalek",
+ "ed25519-dalek",
  "jsonwebtoken",
  "opentdf-crypto",
  "opentdf-protocol",
  "pem 3.0.6",
  "rand 0.8.6",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -8135,14 +8104,15 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+ "webpki-roots 1.0.11",
  "zeroize",
  "zip",
 ]
 
 [[package]]
 name = "opentdf-crypto"
-version = "0.19.0"
-source = "git+https://github.com/arkavo-org/opentdf-rs?rev=6a54fb94acdf58f9559764c112c442528de9e5ee#6a54fb94acdf58f9559764c112c442528de9e5ee"
+version = "0.26.1"
+source = "git+https://github.com/arkavo-org/opentdf-rs?rev=5b49cbeda45c52b2165981dfc9b333162768ff32#5b49cbeda45c52b2165981dfc9b333162768ff32"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -8170,13 +8140,14 @@ dependencies = [
 
 [[package]]
 name = "opentdf-kas"
-version = "0.19.0"
-source = "git+https://github.com/arkavo-org/opentdf-rs?rev=6a54fb94acdf58f9559764c112c442528de9e5ee#6a54fb94acdf58f9559764c112c442528de9e5ee"
+version = "0.26.1"
+source = "git+https://github.com/arkavo-org/opentdf-rs?rev=5b49cbeda45c52b2165981dfc9b333162768ff32#5b49cbeda45c52b2165981dfc9b333162768ff32"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "hkdf 0.12.4",
  "hmac 0.12.1",
+ "opentdf-crypto",
  "opentdf-protocol",
  "p256",
  "pem 3.0.6",
@@ -8190,8 +8161,8 @@ dependencies = [
 
 [[package]]
 name = "opentdf-protocol"
-version = "0.19.0"
-source = "git+https://github.com/arkavo-org/opentdf-rs?rev=6a54fb94acdf58f9559764c112c442528de9e5ee#6a54fb94acdf58f9559764c112c442528de9e5ee"
+version = "0.26.1"
+source = "git+https://github.com/arkavo-org/opentdf-rs?rev=5b49cbeda45c52b2165981dfc9b333162768ff32#5b49cbeda45c52b2165981dfc9b333162768ff32"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -8275,7 +8246,7 @@ checksum = "d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f"
 dependencies = [
  "ecdsa",
  "elliptic-curve",
- "fiat-crypto 0.3.0",
+ "fiat-crypto",
  "primefield",
  "primeorder",
  "sha2 0.11.0",

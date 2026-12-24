@@ -26,7 +26,7 @@ use crate::swarmkit_apply::BundleEncryptor;
 /// [`apply_kit`](crate::apply_kit) ships.
 ///
 /// Generic over the [`TdfEncryptor`] so production wires a real
-/// [`OpenTdfService`] while tests can inject an offline mock. Construct with
+/// [`OpenTdfService`] while tests can inject one that contacts nothing. Construct with
 /// [`TdfBundleEncryptor::new`] for production (KAS URL) or
 /// [`TdfBundleEncryptor::with_encryptor`] to supply any encryptor.
 pub struct TdfBundleEncryptor<E: TdfEncryptor = OpenTdfService> {
@@ -34,9 +34,10 @@ pub struct TdfBundleEncryptor<E: TdfEncryptor = OpenTdfService> {
 }
 
 impl TdfBundleEncryptor<OpenTdfService> {
-    /// Build an encryptor that mints TDF keys against `kas_url`. Encryption is
-    /// offline — the URL is embedded in each manifest so the *recipient* can
-    /// rewrap against that KAS; no KAS round-trip happens at wrap time.
+    /// Build an encryptor that seals to the KAS at `kas_url`. The first wrap
+    /// asks that KAS for its ML-KEM-1024 key and fails if it serves none; the
+    /// URL and the key's id are written into each manifest so the *recipient*
+    /// can rewrap against that KAS.
     pub fn new(kas_url: impl Into<String>) -> Self {
         Self {
             encryptor: OpenTdfService::with_kas_url(kas_url),
@@ -126,19 +127,22 @@ mod tests {
         }
     }
 
-    // Encryption is offline (OpenTdfService embeds the KAS URL rather than
-    // contacting it), so this wraps a real bundle without a live KAS and
-    // proves the adapter produces a parseable TDF manifest bound to the
-    // recipient's KAS. Recipient-dissemination round-trip is covered by
+    // The test holds the KAS key, so this wraps a real bundle without a
+    // KAS and proves the adapter produces a parseable TDF manifest sealed to
+    // the recipient's KAS. Recipient-dissemination round-trip is covered by
     // arkavo-protocol's swarmkit_bundle_round_trip test.
     #[tokio::test]
     async fn wraps_bundle_into_parseable_tdf_manifest() {
         let kas_url = "https://kas.example.com";
-        let encryptor = TdfBundleEncryptor::new(kas_url);
+        let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+        let encryptor = TdfBundleEncryptor::with_encryptor(OpenTdfService::with_kas_key(
+            kas_url,
+            kas.wrap_key(),
+        ));
         let bytes = encryptor
             .wrap(&sample_bundle(), "did:web:agent-a.arkavo.net")
             .await
-            .expect("offline TDF wrap should succeed");
+            .expect("a wrap to a held KAS key should succeed");
 
         assert!(!bytes.is_empty(), "wrapped bundle must not be empty");
         let manifest: TdfManifest =
@@ -151,6 +155,11 @@ mod tests {
         assert_eq!(
             key_access.url, kas_url,
             "manifest must point the recipient at the configured KAS for rewrap"
+        );
+        assert_eq!(key_access.access_type, "mlkem-wrapped");
+        assert!(
+            kas.open(&manifest).is_ok(),
+            "the KAS that holds the key opens the bundle"
         );
     }
 }

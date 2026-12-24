@@ -402,8 +402,8 @@ scenarios:
       - Optional orchestrator DID
     when: swarmkit_orchestrator_policy is called
     then:
-      - Policy includes attribute https://attr.arkavo.com/role with value "orchestrator"
-      - Policy includes attribute https://attr.arkavo.com/clearance with the supplied or default value
+      - Policy includes attribute https://arkavo.net/attr/role with value "orchestrator"
+      - Policy includes attribute https://arkavo.net/attr/clearance with the supplied or default value
       - When orchestrator_did is Some, dissemination contains exactly that DID
       - When orchestrator_did is None, dissemination is empty (attribute-only gating)
       - PolicyBuilder validation succeeds (every attribute has at least one value, FQNs are URLs)
@@ -695,7 +695,7 @@ scenarios:
     name: Producer-defined TDF attribute-release attribute URLs accepted
     criticality: medium
     given:
-      - Role with tdf_attribute_release_policy.attributes containing custom FQN/value strings (e.g. https://attr.arkavo.com/audit_authority/true)
+      - Role with tdf_attribute_release_policy.attributes containing custom FQN/value strings (e.g. https://arkavo.net/attr/audit_authority/true)
     when: parse_yaml + validate called
     then:
       - Manifest parses successfully with custom attribute strings

@@ -8,10 +8,53 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
+/// The KAS a seal is addressed to when the operator names none.
+#[cfg(not(test))]
+const DEFAULT_KAS_URL: &str = "https://platform.arkavo.net";
+
+/// The operator's setting for the KAS these tools seal to.
+const KAS_URL_ENV: &str = "ARKAVO_KAS_URL";
+
+/// The KAS these tools seal to: the operator's, or the platform's.
+#[cfg(not(test))]
+pub(crate) fn configured_kas_url() -> String {
+    std::env::var(KAS_URL_ENV)
+        .ok()
+        .filter(|url| !url.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_KAS_URL.to_string())
+}
+
+/// In this crate's tests a tool that is given no KAS has none it can reach:
+/// the name below never resolves (RFC 6761), so a test that forgets to name
+/// its own KAS fails instead of asking the platform's for a key.
+#[cfg(test)]
+pub(crate) fn configured_kas_url() -> String {
+    "https://kas.invalid".to_string()
+}
+
+/// Refuse a call that names a KAS other than the tool's own.
+///
+/// A seal is wrapped to the key its KAS serves, so whoever chooses the KAS
+/// chooses who can open the data. That choice is the operator's; a tool call
+/// cannot move it, and a call that tries is refused instead of being sealed
+/// somewhere the caller did not expect.
+pub(crate) fn refuse_another_kas(args: &Value, kas_url: &str) -> crate::Result<()> {
+    match args["kas_url"].as_str() {
+        Some(asked) if asked.trim_end_matches('/') != kas_url.trim_end_matches('/') => {
+            Err(crate::ToolError::PolicyDenied(format!(
+                "this tool seals to {kas_url}; the KAS is set by the operator \
+                 ({KAS_URL_ENV}), not by a tool call"
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// MCP tool for encrypting data using TDF format.
 pub struct TdfEncryptTool {
     schema: ToolSchema,
     root: PathBuf,
+    kas_url: String,
 }
 
 impl TdfEncryptTool {
@@ -19,14 +62,23 @@ impl TdfEncryptTool {
         Self::with_root(arkavo_validation::current_workspace_root())
     }
 
+    /// Seal to `kas_url` instead of the configured KAS.
+    #[must_use]
+    pub fn with_kas_url(mut self, kas_url: impl Into<String>) -> Self {
+        self.kas_url = kas_url.into();
+        self
+    }
+
     pub fn with_root(root: impl Into<PathBuf>) -> Self {
         Self {
             root: root.into(),
+            kas_url: configured_kas_url(),
             schema: ToolSchema {
                 name: "tdf_encrypt".to_string(),
                 aliases: Some(vec!["encrypt_tdf".to_string()]),
                 description: "Encrypt data using OpenTDF format with AES-256-GCM. \
-                    Creates a TDF manifest with encrypted payload and policy-based access control."
+                    Creates a TDF manifest with encrypted payload and policy-based access control. \
+                    The key is wrapped to the ML-KEM-1024 key of the KAS the operator configured."
                     .to_string(),
                 parameters: json!({
                     "type": "object",
@@ -49,11 +101,6 @@ impl TdfEncryptTool {
                             "items": { "type": "string" },
                             "description": "Attribute values for access control",
                             "default": ["internal"]
-                        },
-                        "kas_url": {
-                            "type": "string",
-                            "description": "KAS URL for key wrapping",
-                            "default": "https://100.arkavo.net"
                         }
                     },
                     "required": ["input_path"]
@@ -89,7 +136,8 @@ impl Tool for TdfEncryptTool {
             .map(|arr| arr.iter().filter_map(|v| v.as_str()).collect())
             .unwrap_or_else(|| vec!["internal"]);
 
-        let kas_url = args["kas_url"].as_str().unwrap_or("https://100.arkavo.net");
+        refuse_another_kas(&args, &self.kas_url)?;
+        let kas_url = self.kas_url.as_str();
 
         let output_path = args["output_path"]
             .as_str()
@@ -276,7 +324,7 @@ impl Tool for TdfHelpTool {
                     "name": "tdf_encrypt",
                     "description": "Encrypt a file using OpenTDF format with AES-256-GCM",
                     "required_params": ["input_path"],
-                    "optional_params": ["output_path", "namespace", "values", "kas_url"]
+                    "optional_params": ["output_path", "namespace", "values"]
                 },
                 {
                     "name": "tdf_info",
@@ -564,8 +612,11 @@ mod tests {
             .await
             .unwrap();
 
-        // Encrypt
-        let encrypt_tool = TdfEncryptTool::with_root(temp_dir.path());
+        // Encrypt, against a KAS the test holds the key of
+        let kas = arkavo_tdf::testing_kas::TestKasKey::generate();
+        let kas_server = kas.serve().await;
+        let encrypt_tool =
+            TdfEncryptTool::with_root(temp_dir.path()).with_kas_url(kas_server.uri());
         let result = encrypt_tool
             .execute(json!({
                 "input_path": input_path.to_str().unwrap(),
@@ -576,6 +627,11 @@ mod tests {
 
         assert!(result["success"].as_bool().unwrap());
         assert!(result["payload_size"].as_u64().unwrap() > 0);
+
+        // What was written opens with the KAS key.
+        let written: TdfManifest =
+            serde_json::from_slice(&std::fs::read(&output_path).unwrap()).unwrap();
+        assert_eq!(kas.open(&written).unwrap(), b"Hello, TDF MCP!");
 
         // Info
         let info_tool = TdfInfoTool::with_root(temp_dir.path());
@@ -657,11 +713,50 @@ mod tests {
             assert!(!ws.path().join(target).exists(), "{target}");
         }
         // A default output next to the input is still fine.
+        let kas_server = arkavo_tdf::testing_kas::TestKasKey::generate()
+            .serve()
+            .await;
         let ok = tool
+            .with_kas_url(kas_server.uri())
             .execute(json!({ "input_path": "in.txt" }))
             .await
             .unwrap();
         assert!(ok["success"].as_bool().unwrap());
+    }
+
+    /// Who can open a seal follows from the KAS it is wrapped to, so a call
+    /// cannot name one: the argument is not offered, and a call that sends
+    /// it anyway is refused and writes nothing.
+    #[spec("TDF-013")]
+    #[tokio::test]
+    async fn an_encrypt_call_cannot_choose_the_kas() {
+        let ws = TempDir::new().unwrap();
+        std::fs::write(ws.path().join("in.txt"), b"data").unwrap();
+        let tool = TdfEncryptTool::with_root(ws.path()).with_kas_url("https://kas.example.com");
+
+        assert!(tool.schema().parameters["properties"]["kas_url"].is_null());
+
+        assert!(denied(
+            tool.execute(json!({
+                "input_path": "in.txt",
+                "kas_url": "https://elsewhere.example.com"
+            }))
+            .await
+        ));
+        assert!(!ws.path().join("in.txt.tdf.json").exists());
+    }
+
+    #[spec("TDF-013")]
+    #[test]
+    fn a_call_may_name_the_kas_the_tool_already_seals_to() {
+        let kas = "https://kas.example.com";
+        assert!(refuse_another_kas(&json!({}), kas).is_ok());
+        assert!(refuse_another_kas(&json!({ "kas_url": kas }), kas).is_ok());
+        assert!(refuse_another_kas(&json!({ "kas_url": "https://kas.example.com/" }), kas).is_ok());
+        assert!(matches!(
+            refuse_another_kas(&json!({ "kas_url": "https://kas.example.org" }), kas),
+            Err(ToolError::PolicyDenied(_))
+        ));
     }
 
     #[spec("MCP-012")]

@@ -523,7 +523,7 @@ mod tests {
         // permission would send exactly the plaintext the wrap prevents.
         let guard = EgressGuard::new("s1", "a").with_entitlements(
             RequesterEntitlements::none()
-                .with_attribute("https://attr.arkavo.com/clearance", "restricted"),
+                .with_attribute("https://arkavo.net/attr/clearance", "restricted"),
         );
         guard.observe_result("crm_lookup", &json!({}), "contact: dana@example.com");
 

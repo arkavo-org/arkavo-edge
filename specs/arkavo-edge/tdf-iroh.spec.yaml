@@ -178,7 +178,7 @@ scenarios:
       - condition: The agent restarts
         expected: "The in-memory store is gone with every blob in it; fetches of its tickets fail"
     refs:
-      - crates/arkavo-server/src/server/a2a_server.rs:1233-1252
+      - crates/arkavo-server/src/server/a2a_server.rs:1251-1270
       - crates/arkavo-tdf-iroh/src/retention.rs
       - crates/arkavo-tdf-iroh/src/transport.rs:80
     changed: "2026-10-11"

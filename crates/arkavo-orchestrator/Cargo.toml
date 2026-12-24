@@ -52,6 +52,8 @@ mdns-sd = { workspace = true, optional = true }
 tempfile = { workspace = true }
 arkavo-test-macros = { path = "../arkavo-test-macros" }
 arkavo-tls = { path = "../arkavo-tls", features = ["fallback-aws-lc-rs"] }
+# The `kas` tests seal a bundle to a KAS key the test holds.
+arkavo-tdf = { path = "../arkavo-tdf", features = ["opentdf", "testing-kas"] }
 # Only to name the `Stream` type in the substituted provider a strategy test
 # installs on the router; nothing in this crate streams at runtime.
 tokio-stream = { workspace = true }

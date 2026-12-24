@@ -166,7 +166,7 @@ scenarios:
       - condition: A file changed on disk after it was generated
         expected: It is not staged
     refs:
-      - crates/arkavo-server/src/server/a2a_server.rs:1233-1252
+      - crates/arkavo-server/src/server/a2a_server.rs:1251-1270
       - crates/arkavo-tdf-iroh/src/reference.rs
       - crates/arkavo-server/src/server/assets/delivery.rs
     changed: "2026-10-11"

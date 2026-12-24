@@ -35,6 +35,7 @@ impl PayloadKeyWrapper for RecordingKas {
             kas_url: "https://kas.example.invalid".to_string(),
             kid: Some("test".to_string()),
             wrapped_key: base64::engine::general_purpose::STANDARD.encode(payload_key),
+            wrap: arkavo_gguf_tdf::KeyWrap::Wrapped,
         })
     }
 }
