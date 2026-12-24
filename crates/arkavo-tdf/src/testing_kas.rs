@@ -95,50 +95,65 @@ impl TestKasKey {
             mlkem_unwrap(&wrapped, &self.keypair).map_err(|e| format!("unwrap: {e}"))?;
         verify_standard_policy_binding(&payload_key, &info.policy, &key_access.policy_binding.hash)
             .map_err(|e| format!("policy binding: {e}"))?;
-
-        let integrity = info
-            .integrity_information
-            .as_ref()
-            .ok_or("no integrity information")?;
-        let length = BASE64
-            .decode(&manifest.payload.value)
-            .map_err(|e| format!("payload is not base64: {e}"))?
-            .len() as u64;
-        let document = opentdf::jsonrpc::TdfJson {
-            tdf: "json".to_string(),
-            version: "1.0.0".to_string(),
-            created: None,
-            manifest: opentdf::jsonrpc::TdfJsonManifest {
-                encryption_information: opentdf::EncryptionInformation {
-                    encryption_type: info.key_type.clone(),
-                    key_access: info
-                        .key_access
-                        .iter()
-                        .map(KeyAccessObject::to_opentdf)
-                        .collect(),
-                    method: opentdf::EncryptionMethod {
-                        algorithm: info.method.algorithm.clone(),
-                        is_streamable: info.method.is_streamable,
-                        iv: info.method.iv.clone(),
-                    },
-                    integrity_information: to_opentdf(integrity),
-                    policy: info.policy.clone(),
-                },
-                assertions: None,
-            },
-            payload: opentdf::jsonrpc::JsonPayload {
-                payload_type: manifest.payload.payload_type.clone(),
-                protocol: manifest.payload.protocol.clone(),
-                mime_type: Some(manifest.payload.mime_type.clone()),
-                is_encrypted: true,
-                length: Some(length),
-                value: manifest.payload.value.clone(),
-            },
-        };
-        document
-            .decrypt_with_key(&payload_key)
-            .map_err(|e| format!("decrypt: {e}"))
+        open_with_payload_key(manifest, &payload_key)
     }
+}
+
+/// Decrypt a manifest's payload with its payload key.
+///
+/// Every segment and the root signature are checked, as a standard TDF
+/// reader does. For a test that got the key some other way, such as
+/// through a KAS rewrap.
+///
+/// # Errors
+/// Says which step refused.
+pub fn open_with_payload_key(
+    manifest: &TdfManifest,
+    payload_key: &[u8],
+) -> Result<Vec<u8>, String> {
+    let info = &manifest.encryption_information;
+    let integrity = info
+        .integrity_information
+        .as_ref()
+        .ok_or("no integrity information")?;
+    let length = BASE64
+        .decode(&manifest.payload.value)
+        .map_err(|e| format!("payload is not base64: {e}"))?
+        .len() as u64;
+    let document = opentdf::jsonrpc::TdfJson {
+        tdf: "json".to_string(),
+        version: "1.0.0".to_string(),
+        created: None,
+        manifest: opentdf::jsonrpc::TdfJsonManifest {
+            encryption_information: opentdf::EncryptionInformation {
+                encryption_type: info.key_type.clone(),
+                key_access: info
+                    .key_access
+                    .iter()
+                    .map(KeyAccessObject::to_opentdf)
+                    .collect(),
+                method: opentdf::EncryptionMethod {
+                    algorithm: info.method.algorithm.clone(),
+                    is_streamable: info.method.is_streamable,
+                    iv: info.method.iv.clone(),
+                },
+                integrity_information: to_opentdf(integrity),
+                policy: info.policy.clone(),
+            },
+            assertions: None,
+        },
+        payload: opentdf::jsonrpc::JsonPayload {
+            payload_type: manifest.payload.payload_type.clone(),
+            protocol: manifest.payload.protocol.clone(),
+            mime_type: Some(manifest.payload.mime_type.clone()),
+            is_encrypted: true,
+            length: Some(length),
+            value: manifest.payload.value.clone(),
+        },
+    };
+    document
+        .decrypt_with_key(payload_key)
+        .map_err(|e| format!("decrypt: {e}"))
 }
 
 fn to_opentdf(info: &IntegrityInformation) -> opentdf::IntegrityInformation {

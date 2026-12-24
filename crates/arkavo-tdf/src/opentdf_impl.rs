@@ -17,7 +17,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::OnceCell;
 
 use crate::error::TdfError;
-use crate::kas_wrap_key::{KasWrapKey, fetch_kas_key};
+use crate::kas_wrap_key::KasWrapKey;
 use crate::traits::{TdfDecryptor, TdfEncryptor};
 use crate::types::{
     EncryptionInformation, EncryptionMethod, InlinePayload, IntegrityInformation, KeyAccessObject,
@@ -169,7 +169,7 @@ impl OpenTdfService {
     /// next seal asks again.
     async fn kas_key(&self) -> Result<&KasWrapKey, TdfError> {
         self.kas_key
-            .get_or_try_init(|| fetch_kas_key(&self.config.kas_url))
+            .get_or_try_init(|| KasWrapKey::fetch(&self.config.kas_url))
             .await
     }
 

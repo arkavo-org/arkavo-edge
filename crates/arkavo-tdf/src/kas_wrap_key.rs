@@ -51,25 +51,27 @@ impl KasWrapKey {
     pub fn public_key_pem(&self) -> &str {
         &self.public_key_pem
     }
-}
 
-/// Asks the KAS at `kas_url` for its ML-KEM-1024 key. The request names the
-/// algorithm and only that kind of key is taken back; redirects are not
-/// followed, so the key comes from the host that was asked.
-pub(crate) async fn fetch_kas_key(kas_url: &str) -> Result<KasWrapKey, TdfError> {
-    let config = opentdf::kas_discovery::OpentdfConfiguration::for_kas_connect(kas_url);
-    let endpoints = opentdf::kas_discovery::KasEndpoints::from_config(&config)
-        .map_err(|e| TdfError::Kas(format!("cannot resolve KAS endpoints for {kas_url}: {e}")))?;
-    let http = arkavo_tls::kas_http_client(KAS_KEY_TIMEOUT)
-        .map_err(|e| TdfError::Kas(format!("cannot build the KAS HTTP client: {e}")))?;
-    let key =
-        opentdf::kas_key::fetch_kas_mlkem_public_key_connect(&endpoints.public_key_url, &http)
-            .await
-            .map_err(|e| {
-                TdfError::Kas(format!(
-                    "cannot fetch the KAS ML-KEM-1024 public key from {}: {e}",
-                    endpoints.public_key_url
-                ))
+    /// Asks the KAS at `kas_url` for its ML-KEM-1024 key. The request names the
+    /// algorithm and only that kind of key is taken back; redirects are not
+    /// followed, so the key comes from the host that was asked.
+    pub(crate) async fn fetch(kas_url: &str) -> Result<Self, TdfError> {
+        let config = opentdf::kas_discovery::OpentdfConfiguration::for_kas_connect(kas_url);
+        let endpoints =
+            opentdf::kas_discovery::KasEndpoints::from_config(&config).map_err(|e| {
+                TdfError::Kas(format!("cannot resolve KAS endpoints for {kas_url}: {e}"))
             })?;
-    KasWrapKey::new(key.kid, key.public_key)
+        let http = arkavo_tls::kas_http_client(KAS_KEY_TIMEOUT)
+            .map_err(|e| TdfError::Kas(format!("cannot build the KAS HTTP client: {e}")))?;
+        let key =
+            opentdf::kas_key::fetch_kas_mlkem_public_key_connect(&endpoints.public_key_url, &http)
+                .await
+                .map_err(|e| {
+                    TdfError::Kas(format!(
+                        "cannot fetch the KAS ML-KEM-1024 public key from {}: {e}",
+                        endpoints.public_key_url
+                    ))
+                })?;
+        KasWrapKey::new(key.kid, key.public_key)
+    }
 }

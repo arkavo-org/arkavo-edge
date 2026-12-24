@@ -2226,6 +2226,8 @@ dependencies = [
  "metrics-exporter-prometheus",
  "notify",
  "noyalib-serde-yaml",
+ "opentdf-crypto",
+ "opentdf-kas",
  "rand 0.8.6",
  "reqwest 0.12.28",
  "rustls",

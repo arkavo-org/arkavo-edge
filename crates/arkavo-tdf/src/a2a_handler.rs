@@ -10,6 +10,7 @@ use thiserror::Error;
 mod ec;
 mod mlkem;
 mod policy_binding;
+mod standard_policy;
 
 pub use ec::KasKeypair;
 pub use mlkem::{KasMlKemKey, MLKEM_1024_ALGORITHM, MLKEM_WRAPPED_KEY_TYPE};
@@ -263,7 +264,8 @@ impl KasA2aHandler {
         })
     }
 
-    /// Decode a base64-encoded policy JSON.
+    /// Decode a base64-encoded policy JSON, in the flat form or the form a
+    /// standard TDF manifest carries.
     fn decode_policy(&self, policy_base64: &str) -> Result<Policy, KasError> {
         let policy_bytes = general_purpose::STANDARD
             .decode(policy_base64)
@@ -272,7 +274,12 @@ impl KasA2aHandler {
         let policy_json = String::from_utf8(policy_bytes)
             .map_err(|e| KasError::PolicyDecodeError(format!("UTF-8 decode: {e}")))?;
 
-        serde_json::from_str(&policy_json)
+        let document: serde_json::Value = serde_json::from_str(&policy_json)
+            .map_err(|e| KasError::PolicyDecodeError(format!("JSON parse: {e}")))?;
+        if standard_policy::is_standard(&document) {
+            return standard_policy::into_policy(document);
+        }
+        serde_json::from_value(document)
             .map_err(|e| KasError::PolicyDecodeError(format!("JSON parse: {e}")))
     }
 }
