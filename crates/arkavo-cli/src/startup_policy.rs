@@ -1,4 +1,5 @@
 use arkavo_router::ModelSpec;
+use arkavo_router::model_discovery::resolve_gguf_path;
 
 /// Utility commands remain usable while local inference is being provisioned.
 pub fn requires_local_runtime(args: &[String]) -> bool {
@@ -27,12 +28,14 @@ pub fn validate_local_backend(args: &[String], available: bool) -> Result<(), &'
 }
 
 /// A cloud model selection never removes the harness's local model requirement.
-/// An explicit GGUF supplies local weights without a catalog download.
+///
+/// An explicit GGUF supplies local weights without a catalog download, and so
+/// does the protected archive the router loads when that GGUF is absent.
 pub fn needs_local_setup(args: &[String]) -> bool {
     requires_local_runtime(args)
         && !args.windows(2).any(|pair| {
             matches!(pair[0].as_str(), "--model" | "--gguf")
-                && matches!(ModelSpec::parse(&pair[1]), Some(ModelSpec::GgufPath(path)) if path.is_file())
+                && matches!(ModelSpec::parse(&pair[1]), Some(ModelSpec::GgufPath(path)) if resolve_gguf_path(&path).is_file())
         })
 }
 
@@ -103,6 +106,15 @@ mod tests {
         let command = args(&["chat", "--gguf", file.path().to_str().unwrap()]);
         assert!(!needs_local_setup(&command));
         assert!(validate_local_backend(&command, false).is_err());
+    }
+
+    #[test]
+    fn a_protected_sibling_supplies_weights_for_an_absent_gguf() {
+        let directory = tempfile::tempdir().unwrap();
+        let plain = directory.path().join("model.gguf");
+        std::fs::write(directory.path().join("model.gguf.tdf"), b"PK").unwrap();
+        let command = args(&["chat", "--gguf", plain.to_str().unwrap()]);
+        assert!(!needs_local_setup(&command));
     }
 
     #[test]

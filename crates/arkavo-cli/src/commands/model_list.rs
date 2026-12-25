@@ -94,7 +94,7 @@ fn list_gguf_models_in(hub: &std::path::Path) -> Vec<(String, String, PathBuf, u
     found_models
 }
 
-fn is_listed_gguf(name: &str) -> bool {
+pub(crate) fn is_listed_gguf(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.ends_with(".gguf.tdf") || lower.ends_with(".gguf")
 }

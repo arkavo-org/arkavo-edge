@@ -115,7 +115,7 @@ pub struct SystemCapabilities {
     pub recommended_model: RecommendedModel,
 }
 
-/// Check if this is a first run (no GGUF models in cache)
+/// Check if this is a first run (no GGUF models in cache, plaintext or protected)
 pub fn is_first_run() -> bool {
     // Synchronous check using blocking I/O
     let Some(cache) = get_hf_cache_dir() else {
@@ -165,14 +165,21 @@ pub fn is_first_run() -> bool {
     true
 }
 
-/// Check if a directory contains any .gguf file (recursive)
+/// Check if a directory contains any `.gguf` or `.gguf.tdf` file (recursive).
+///
+/// A protected model counts: after `model protect --delete-source` it is the
+/// only copy left, and offering setup then would download the plaintext again.
 fn has_gguf_file(dir: &std::path::Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return false;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        let is_gguf = path.is_file() && path.extension().is_some_and(|ext| ext == "gguf");
+        let is_gguf = path.is_file()
+            && path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(crate::commands::model_list::is_listed_gguf);
         if is_gguf || (path.is_dir() && has_gguf_file(&path)) {
             return true;
         }
@@ -397,6 +404,18 @@ pub use crate::welcome::display_welcome_verbose;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_protected_model_alone_is_a_provisioned_cache() {
+        let repo = tempfile::tempdir().unwrap();
+        let snapshot = repo.path().join("snapshots").join("abc");
+        std::fs::create_dir_all(&snapshot).unwrap();
+        std::fs::write(snapshot.join("config.json"), b"{}").unwrap();
+        assert!(!has_gguf_file(repo.path()));
+
+        std::fs::write(snapshot.join("model.gguf.tdf"), b"PK").unwrap();
+        assert!(has_gguf_file(repo.path()));
+    }
 
     #[test]
     fn test_detect_capabilities() {
