@@ -46,15 +46,15 @@ pub(super) fn specialist_config(
 pub(super) fn release() -> Result<(), Box<dyn Error>> {
     let store = StateStore::new(arkavo_device_identity::keypair::identity_dir()?);
     let binding = store.load_binding();
-    store.save_delegation(None)?;
-    store.save_binding(None)?;
+    store.release()?;
     match binding {
         Ok(Some(binding)) => println!("Released orchestrator {}.", binding.orchestrator),
         Ok(None) => println!("No orchestrator was bound."),
         Err(e) => println!("Removed an unreadable binding: {e}"),
     }
     println!(
-        "An agent that is running keeps its role until it restarts. Without a kit, the next \
+        "An agent that is running keeps its role until it restarts, and then has every tool \
+         again. Without a kit, the next \
          orchestrator to assign it a role becomes its orchestrator, unless it is started with \
          --orchestrator <did:key>."
     );

@@ -182,7 +182,10 @@ pub async fn run_agent_loop(
     // loop runs (SKD-011), so each cycle looks for a change to it. A role
     // that ends puts the agent's own purpose back.
     // A role resumed at startup is already in place when the loop starts.
-    let mut assigned_purpose = config.agent_metadata.read().await.purpose.clone();
+    let (mut assigned_purpose, mut role_changes) = {
+        let meta = config.agent_metadata.read().await;
+        (meta.purpose.clone(), meta.role_changes)
+    };
     let mut purpose = if assigned_purpose.is_empty() {
         config.purpose.clone()
     } else {
@@ -246,7 +249,19 @@ pub async fn run_agent_loop(
                 // under, and cannot be served at all once the compute budget is
                 // gone. Both are terminal for anything already queued: leaving
                 // it queued is what makes a requester wait on silence.
-                let assigned = config.agent_metadata.read().await.purpose.clone();
+                let (assigned, changes) = {
+                    let meta = config.agent_metadata.read().await;
+                    (meta.purpose.clone(), meta.role_changes)
+                };
+                if changes != role_changes {
+                    role_changes = changes;
+                    conversation.clear_history();
+                    config.agent_memory.write().await.reset();
+                    consecutive_no_action_cycles = 0;
+                    consecutive_duplicate_prompts = 0;
+                    last_cycle_prompt_hash = 0;
+                    info!("Role changed: conversation and tool memory cleared");
+                }
                 if assigned != assigned_purpose {
                     purpose = if assigned.is_empty() {
                         config.purpose.clone()
@@ -330,10 +345,10 @@ pub async fn run_agent_loop(
                         "Specialized: registry filtered to granted tool set"
                     );
                 } else if !specialized && active_grant_hash != 0 {
-                    // The role ended: the agent has every tool again.
+                    // Released: the agent has every tool again.
                     active_registry = full_registry.clone();
                     active_grant_hash = 0;
-                    info!("Role ended: registry restored to every tool");
+                    info!("Released: registry restored to every tool");
                 }
 
                 // 2. Drain gossip completions into specialist_context

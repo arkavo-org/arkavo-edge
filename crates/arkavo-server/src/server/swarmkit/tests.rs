@@ -61,6 +61,15 @@ fn manifest() -> arkavo_swarmkit::Manifest {
 }
 
 fn envelope(orchestrator: &AgentKeypair, specialist: &str, role_id: &str) -> SignedDelegation {
+    envelope_for(orchestrator, specialist, role_id, TimeDelta::hours(1))
+}
+
+fn envelope_for(
+    orchestrator: &AgentKeypair,
+    specialist: &str,
+    role_id: &str,
+    lifetime: TimeDelta,
+) -> SignedDelegation {
     let manifest = manifest();
     let role = manifest.roles.iter().find(|r| r.id == role_id).unwrap();
     Delegation::for_role(
@@ -70,7 +79,7 @@ fn envelope(orchestrator: &AgentKeypair, specialist: &str, role_id: &str) -> Sig
         specialist.to_string(),
         Uuid::new_v4(),
         Utc::now(),
-        TimeDelta::hours(1),
+        lifetime,
     )
     .unwrap()
     .sign(orchestrator)
@@ -140,7 +149,7 @@ fn reason(error: &ErrorObjectOwned) -> RefusalReason {
 
 #[spec("SKD-010", "SKD-011")]
 #[tokio::test]
-async fn a_role_sets_purpose_model_and_tools_and_ends_with_its_revocation() {
+async fn a_role_sets_purpose_model_and_tools_and_its_revocation_takes_them_away() {
     let a = agent();
     let service = open(&a, true, None).await;
     let status = service.status().await;
@@ -191,7 +200,124 @@ async fn a_role_sets_purpose_model_and_tools_and_ends_with_its_revocation() {
     assert_eq!(meta.purpose, "A general-purpose AI agent");
     assert_eq!(meta.model, "gemma-4-12b");
     assert!(meta.description.is_none());
-    assert!(meta.granted_tools.is_empty() && !meta.specialized);
+    drop(meta);
+    assert_no_tools(&a, "revoked").await;
+
+    // Neither a restart nor an older binding gives them back.
+    let restarted = restart(&a, resolver()).await;
+    assert_no_tools(&restarted, "restarted after a revocation").await;
+
+    // The next role does, as far as it goes.
+    service
+        .delegate(envelope(&orchestrator, &a.key, "writer").wire().clone())
+        .await
+        .unwrap();
+    assert_eq!(a.metadata.read().await.granted_tools, ["generate_image"]);
+}
+
+/// The agent may call nothing but what every role may: specialized, with
+/// no grants.
+async fn assert_no_tools(agent: &Agent, when: &str) {
+    let meta = agent.metadata.read().await;
+    assert!(meta.specialized && meta.granted_tools.is_empty(), "{when}");
+}
+
+/// `agent` as a new process on the same host, whose metadata starts afresh.
+async fn restart(agent: &Agent, resolve_model: ModelResolver) -> Agent {
+    let restarted = Agent {
+        dir: agent.dir.clone(),
+        key: agent.key.clone(),
+        ..self::agent()
+    };
+    let config = SpecialistConfig {
+        key: agent.key.clone(),
+        state_dir: agent.dir.clone(),
+        enlistable: true,
+        operator_orchestrator: None,
+        resolve_model,
+    };
+    SpecialistService::open(config, restarted.metadata.clone(), None)
+        .await
+        .unwrap();
+    restarted
+}
+
+#[spec("SKD-011")]
+#[tokio::test]
+async fn a_role_that_expires_leaves_no_tools() {
+    let a = agent();
+    let service = open(&a, true, None).await;
+    let orchestrator = AgentKeypair::generate();
+    let short = envelope_for(&orchestrator, &a.key, "writer", TimeDelta::seconds(2));
+    service.delegate(short.wire().clone()).await.unwrap();
+    let before = a.metadata.read().await.role_changes;
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while a.metadata.read().await.role_changes == before {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the role expired");
+    assert!(service.status().await.delegation.is_none());
+    assert_no_tools(&a, "expired").await;
+    assert_no_tools(&restart(&a, resolver()).await, "restarted after expiry").await;
+}
+
+#[spec("SKD-011")]
+#[tokio::test]
+async fn a_role_lost_while_the_agent_was_stopped_leaves_no_tools() {
+    let a = agent();
+    let orchestrator = AgentKeypair::generate();
+    open(&a, true, None)
+        .await
+        .delegate(envelope(&orchestrator, &a.key, "writer").wire().clone())
+        .await
+        .unwrap();
+
+    let without_the_model = restart(&a, Arc::new(|_, _| None)).await;
+    assert_no_tools(&without_the_model, "a role this host can no longer take").await;
+    assert_no_tools(&restart(&a, resolver()).await, "and after that").await;
+}
+
+#[spec("SKD-011")]
+#[tokio::test]
+async fn a_release_gives_every_tool_back() {
+    let a = agent();
+    let service = open(&a, true, None).await;
+    let orchestrator = AgentKeypair::generate();
+    let has_every_tool = |agent: &Agent| {
+        let metadata = agent.metadata.clone();
+        async move {
+            let meta = metadata.read().await;
+            !meta.specialized && meta.granted_tools.is_empty()
+        }
+    };
+    assert!(has_every_tool(&a).await, "an agent that never had a role");
+
+    service
+        .delegate(envelope(&orchestrator, &a.key, "writer").wire().clone())
+        .await
+        .unwrap();
+    let release = Revocation::new(
+        orchestrator.public_key().to_did_key(),
+        a.key.clone(),
+        None,
+        true,
+        Utc::now(),
+    )
+    .sign(&orchestrator)
+    .unwrap();
+    service.revoke(release.wire().clone()).await.unwrap();
+    assert!(has_every_tool(&a).await, "released by its orchestrator");
+    assert!(has_every_tool(&restart(&a, resolver()).await).await);
+
+    service
+        .delegate(envelope(&orchestrator, &a.key, "writer").wire().clone())
+        .await
+        .unwrap();
+    // `arkavo agent release` clears the state; the agent restarts without it.
+    StateStore::new(a.dir.clone()).release().unwrap();
+    assert!(has_every_tool(&restart(&a, resolver()).await).await);
 }
 
 #[spec("SKD-011")]
@@ -376,5 +502,19 @@ async fn generation_follows_the_role() {
         .await
         .unwrap();
     assert!(assets.descriptor().is_some(), "the artist serves");
+
+    for (release, serves) in [(false, false), (true, true)] {
+        let revocation = Revocation::new(
+            orchestrator.public_key().to_did_key(),
+            a.key.clone(),
+            None,
+            release,
+            Utc::now(),
+        )
+        .sign(&orchestrator)
+        .unwrap();
+        service.revoke(revocation.wire().clone()).await.unwrap();
+        assert_eq!(assets.descriptor().is_some(), serves, "release: {release}");
+    }
     drop(fake.server);
 }

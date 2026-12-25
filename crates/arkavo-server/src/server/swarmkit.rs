@@ -4,8 +4,9 @@
 //! An agent started without a kit is a specialist: the orchestrator it is
 //! bound to can give it a kit role. The role sets what the agent tells its
 //! model, which tools it may use and whether it serves image generation.
-//! When the role ends, by revocation, expiry or release, the agent goes
-//! back to what it was when it started.
+//! When the role ends, by revocation or expiry, the agent goes back to its
+//! own purpose and model but not to its own tools: it may only tell its
+//! operator something is wrong, until it is given another role or released.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Weak};
@@ -42,7 +43,8 @@ pub struct SpecialistConfig {
     pub resolve_model: ModelResolver,
 }
 
-/// What the agent was before any role, restored when a role ends.
+/// What the agent was before any role. A role's end restores the first
+/// three; a release restores all of it, and every tool.
 struct Baseline {
     purpose: String,
     model: String,
@@ -111,7 +113,14 @@ impl SpecialistService {
                  `arkavo agent --orchestrator <did:key>` names one instead"
             );
         }
-        let Some(delegation) = specialist.active().filter(|_| self.enlistable).cloned() else {
+        if !self.enlistable {
+            return Ok(());
+        }
+        let Some(delegation) = specialist.active().cloned() else {
+            // Its role ended, perhaps while it was stopped.
+            if specialist.enlisted() {
+                self.restore(&specialist).await;
+            }
             return Ok(());
         };
         match self.check_host(&delegation) {
@@ -123,6 +132,7 @@ impl SpecialistService {
             Err(refusal) => {
                 warn!(role = %delegation.role_id, %refusal, "dropped a role this host can no longer take");
                 specialist.abandon()?;
+                self.restore(&specialist).await;
             }
         }
         Ok(())
@@ -245,6 +255,7 @@ impl SpecialistService {
                 .clone_from(&delegation.context.role_description);
             meta.granted_tools = delegation.granted_tools();
             meta.specialized = true;
+            meta.role_changes += 1;
         }
         if let Some(assets) = &self.assets {
             let serves = delegation
@@ -255,9 +266,14 @@ impl SpecialistService {
         }
     }
 
-    /// Make the agent match what `specialist` now holds: its role, or the
-    /// agent it was before any role.
+    /// Make the agent match what `specialist` now holds: its role, nothing
+    /// but its own purpose once a role has ended, or all it had before any
+    /// role when it never took one or was released.
     async fn restore(&self, specialist: &Specialist) {
+        // An agent that runs its kit's role was never changed by one here.
+        if !self.enlistable {
+            return;
+        }
         if let Some(delegation) = specialist.active().cloned()
             && let Ok(model) = self.check_host(&delegation)
         {
@@ -269,11 +285,14 @@ impl SpecialistService {
             meta.purpose.clone_from(&self.baseline.purpose);
             meta.model.clone_from(&self.baseline.model);
             meta.description.clone_from(&self.baseline.description);
+            // Specialized with no grants: the loop adds the one tool every
+            // role has, `notify_operator`.
             meta.granted_tools.clear();
-            meta.specialized = false;
+            meta.specialized = specialist.enlisted();
+            meta.role_changes += 1;
         }
         if let Some(assets) = &self.assets {
-            assets.set_serving(self.baseline.serving);
+            assets.set_serving(self.baseline.serving && !specialist.enlisted());
         }
     }
 

@@ -524,3 +524,30 @@ fn candidates_are_agents_that_bind_to_me_ranked_by_readiness_load_and_name() {
     let order: Vec<&str> = role_order(&m.roles).iter().map(|r| r.id.as_str()).collect();
     assert_eq!(order, ["artist", "writer"]);
 }
+
+/// An agent bound before the apply keeps its binding, so undoing cannot
+/// release it, and the report says what that leaves it with.
+#[spec("SKD-012")]
+#[tokio::test]
+async fn an_agent_bound_without_a_role_is_reported_as_left_without_one() {
+    let me = AgentKeypair::generate();
+    let did = me.public_key().to_did_key();
+    let net = net(vec![("x", Host::new(true, None, 0.0))]);
+    net.0["x"]
+        .specialist
+        .lock()
+        .unwrap()
+        .bind_operator(&did, Utc::now())
+        .unwrap();
+    let kit = manifest();
+    let candidate = net.candidates(&did).remove(0);
+    let flight = Uuid::new_v4();
+    hold_role(&net, "x", &me, &kit, "writer", flight);
+
+    let undone = undo::undo(&kit, &candidate, &me, flight, Utc::now(), &net).await;
+
+    assert_eq!(undone, Undo::NoRole);
+    let specialist = net.0["x"].specialist.lock().unwrap();
+    assert!(specialist.active().is_none() && specialist.binding().is_some());
+    assert!(specialist.enlisted(), "to the agent, its role ended");
+}
