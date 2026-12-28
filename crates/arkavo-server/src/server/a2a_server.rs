@@ -1364,10 +1364,7 @@ impl A2aServer {
             session_id: self.session_id.clone(),
             event_sequence: self.event_sequence.clone(),
             auth_backend: super::config_helpers::session_auth_backend(),
-            registration_service: Arc::new(
-                arkavo_agent::registration::RegistrationService::new()
-                    .with_delegation_config(&super::config_helpers::delegation_config_from_env()?)?,
-            ),
+            registration_service: Arc::new(arkavo_agent::registration::RegistrationService::new()),
             conductor: self.conductor.read().await.clone(),
             router,
             learning_bus: learning_bus_for_rpc,
