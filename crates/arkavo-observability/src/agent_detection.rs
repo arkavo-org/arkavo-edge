@@ -88,13 +88,16 @@ impl ObservabilityDetector {
 
     /// Agent configures observability based on detected environment
     pub async fn auto_configure() -> super::ObservabilityConfig {
+        Self::configure_for(Self::detect_otlp_collector().await)
+    }
+
+    fn configure_for(collector: Option<String>) -> super::ObservabilityConfig {
         let mut config = super::ObservabilityConfig {
             log_level: Self::determine_log_level(),
             ..Default::default()
         };
 
-        // Agent checks for OTLP collector
-        if let Some(endpoint) = Self::detect_otlp_collector().await {
+        if let Some(endpoint) = collector {
             config.otlp_endpoint = Some(endpoint);
             config.enable_otlp = true;
             info!("Agent enabled OTLP export based on environment detection");
@@ -158,22 +161,21 @@ mod tests {
         drop(listener);
     }
 
-    #[tokio::test]
-    async fn test_auto_configure_falls_back_without_collector() {
-        // With no collector listening, auto-configure must leave OTLP disabled
-        // and continue with console logging only.
-        if ObservabilityDetector::detect_otlp_collector()
-            .await
-            .is_some()
-        {
-            // A real collector is reachable in this environment; the fallback
-            // path is not exercisable here.
-            return;
-        }
-
-        let config = ObservabilityDetector::auto_configure().await;
+    // Given its detection result rather than probing: another test listens on
+    // the collector port, so two probes in a row can disagree.
+    #[test]
+    fn test_auto_configure_falls_back_without_collector() {
+        let config = ObservabilityDetector::configure_for(None);
         assert!(!config.enable_otlp);
         assert!(config.otlp_endpoint.is_none());
         assert!(config.console_logging);
+    }
+
+    #[test]
+    fn test_auto_configure_exports_to_a_detected_collector() {
+        let endpoint = "http://localhost:4317".to_string();
+        let config = ObservabilityDetector::configure_for(Some(endpoint.clone()));
+        assert!(config.enable_otlp);
+        assert_eq!(config.otlp_endpoint, Some(endpoint));
     }
 }
