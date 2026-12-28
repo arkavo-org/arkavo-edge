@@ -17,7 +17,8 @@ pub(super) struct AgentKeys {
     /// rather than refuse a new key under the same name (INGRESS-017).
     pub(super) gossip: SubordinateKey,
     pub(super) gossip_voucher: Arc<Voucher>,
-    #[cfg(feature = "kas")]
+    /// Not behind this crate's `kas` feature: the server it links always runs
+    /// its KAS, which without this key would make a new one on every start.
     tdf: Arc<SubordinateKey>,
     #[cfg(feature = "iroh")]
     iroh: Arc<SubordinateKey>,
@@ -29,17 +30,24 @@ impl AgentKeys {
     /// The keys of the agent named `agent`, each made on first use.
     pub(super) fn load_or_create(agent: &str) -> Result<Self, DeviceIdentityError> {
         let workload = Arc::new(workload_key::load_or_create(agent)?);
+        Self::vouched_by(workload, |purpose| {
+            subordinate_key::load_or_create(agent, purpose)
+        })
+    }
+
+    fn vouched_by(
+        workload: Arc<WorkloadKey>,
+        load: impl Fn(Purpose) -> Result<SubordinateKey, DeviceIdentityError>,
+    ) -> Result<Self, DeviceIdentityError> {
         let vouch = |key: &SubordinateKey| Arc::new(Voucher::new(workload.clone(), key));
 
-        let gossip = subordinate_key::load_or_create(agent, Purpose::Gossip)?;
+        let gossip = load(Purpose::Gossip)?;
         let gossip_voucher = vouch(&gossip);
-        #[cfg(feature = "kas")]
-        let tdf = Arc::new(subordinate_key::load_or_create(agent, Purpose::Tdf)?);
+        let tdf = Arc::new(load(Purpose::Tdf)?);
         #[cfg(feature = "iroh")]
-        let iroh = Arc::new(subordinate_key::load_or_create(agent, Purpose::Iroh)?);
+        let iroh = Arc::new(load(Purpose::Iroh)?);
         let vouchers = vec![
             gossip_voucher.clone(),
-            #[cfg(feature = "kas")]
             vouch(&tdf),
             #[cfg(feature = "iroh")]
             vouch(&iroh),
@@ -48,7 +56,6 @@ impl AgentKeys {
             workload,
             gossip,
             gossip_voucher,
-            #[cfg(feature = "kas")]
             tdf,
             #[cfg(feature = "iroh")]
             iroh,
@@ -61,9 +68,42 @@ impl AgentKeys {
     pub(super) async fn install(&self, server: &A2aServer) {
         server.set_workload_key(self.workload.clone()).await;
         server.set_key_vouchers(self.vouchers.clone()).await;
-        #[cfg(feature = "kas")]
         server.set_kas_key(self.tdf.clone()).await;
         #[cfg(feature = "iroh")]
         server.set_iroh_key(self.iroh.clone()).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use arkavo_test_macros::spec;
+
+    /// Regression test: builds without this crate's `kas` feature, Windows'
+    /// among them, left the TDF key out, so the KAS the server still runs
+    /// made a new key on every start and the agent advertised none.
+    #[spec("TDFS-017")]
+    #[tokio::test]
+    async fn every_build_gives_the_server_its_kept_kas_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let start = || async {
+            let workload = Arc::new(
+                workload_key::load_or_create_at(&dir.path().join("workload_key")).unwrap(),
+            );
+            let keys = AgentKeys::vouched_by(workload, |purpose| {
+                subordinate_key::load_or_create_at(
+                    &dir.path().join(format!("{purpose:?}")),
+                    purpose,
+                )
+            })
+            .unwrap();
+            let server = A2aServer::new(arkavo_protocol::config::ServerConfig::default());
+            keys.install(&server).await;
+            assert!(keys.vouchers.iter().any(|v| v.key() == keys.tdf.did()));
+            server.tdf_public_key().await
+        };
+        let first = start().await;
+        assert!(first.is_some());
+        assert_eq!(first, start().await);
     }
 }
