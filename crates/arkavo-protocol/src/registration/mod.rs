@@ -1822,7 +1822,6 @@ mod tests {
 
     /// A client from before the delegation JWT was dropped may still send the
     /// field. It is ignored rather than refused, and grants nothing.
-    #[spec("REG-002")]
     #[test]
     fn a_verify_request_still_carrying_a_delegation_jwt_is_accepted() {
         let request: VerifyRequest = serde_json::from_value(serde_json::json!({
