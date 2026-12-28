@@ -435,7 +435,7 @@ async fn test_health_report_generation() {
     assert_eq!(report.status, HealthStatus::Healthy);
 
     // Last error surfaced with its context
-    let last_error = report.last_error.expect("last error reported");
+    let last_error = report.last_error.as_ref().expect("last error reported");
     assert_eq!(last_error.message, "disk full");
 
     // Report is serializable for transport/display
