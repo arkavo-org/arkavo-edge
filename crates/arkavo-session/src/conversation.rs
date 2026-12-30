@@ -785,7 +785,7 @@ mod tests {
     #[tokio::test]
     #[spec("CHAT-014")]
     async fn test_conversation_manager_new() {
-        let storage = Arc::new(MemoryStorage::new().await.unwrap());
+        let storage = Arc::new(MemoryStorage::new_test().await.unwrap());
         let manager = ConversationManager::new(storage);
         assert!(manager.is_ok());
         assert!(manager.unwrap().current_session_id().is_none());
@@ -794,7 +794,7 @@ mod tests {
     #[tokio::test]
     #[spec("CHAT-015")]
     async fn test_start_session_with_metadata() {
-        let storage = Arc::new(MemoryStorage::new().await.unwrap());
+        let storage = Arc::new(MemoryStorage::new_test().await.unwrap());
         let mut manager = ConversationManager::new(storage).unwrap();
 
         let session_id = manager
@@ -808,7 +808,7 @@ mod tests {
     #[tokio::test]
     #[spec("CHAT-017")]
     async fn test_add_message() {
-        let storage = Arc::new(MemoryStorage::new().await.unwrap());
+        let storage = Arc::new(MemoryStorage::new_test().await.unwrap());
         let mut manager = ConversationManager::new(storage).unwrap();
         manager.start_session("test-model").await.unwrap();
 
@@ -819,7 +819,7 @@ mod tests {
     #[tokio::test]
     #[spec("CHAT-022")]
     async fn test_get_session_stats() {
-        let storage = Arc::new(MemoryStorage::new().await.unwrap());
+        let storage = Arc::new(MemoryStorage::new_test().await.unwrap());
         let mut manager = ConversationManager::new(storage).unwrap();
         manager.start_session("test-model").await.unwrap();
         manager.add_message_str("user", "Hello").await.unwrap();
@@ -835,7 +835,7 @@ mod tests {
     #[tokio::test]
     #[spec("CHAT-023")]
     async fn test_clear_session() {
-        let storage = Arc::new(MemoryStorage::new().await.unwrap());
+        let storage = Arc::new(MemoryStorage::new_test().await.unwrap());
         let mut manager = ConversationManager::new(storage).unwrap();
         manager.start_session("test-model").await.unwrap();
         assert!(manager.current_session_id().is_some());

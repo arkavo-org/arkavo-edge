@@ -116,16 +116,9 @@ impl MemoryStorage {
     /// Creates a new test instance with a unique database path.
     /// This should only be used in tests to ensure test isolation.
     pub async fn new_test() -> Result<Self> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-        let test_id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let temp_dir = std::env::temp_dir();
-        let db_path = temp_dir.join(format!("arkavo_test_{timestamp}_{test_id}.db"));
+        // Random rather than from the clock: nextest runs each test in its own
+        // process, and two of them can start on the same tick.
+        let db_path = std::env::temp_dir().join(format!("arkavo_test_{}.db", Uuid::new_v4()));
 
         Self::with_path(db_path, HnswConfig::default()).await
     }
