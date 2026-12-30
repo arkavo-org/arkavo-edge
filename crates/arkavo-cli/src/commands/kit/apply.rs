@@ -203,12 +203,17 @@ fn describe_undo(rolled_back: &RolledBack) -> String {
     let RolledBack { agent, role, undo } = rolled_back;
     match undo {
         Undo::Restored => format!("  {agent}: put back as it was (offered {role})"),
+        Undo::NoRole => format!(
+            "  {agent}: has no role, as before (offered {role}); if it took {role}, it can only \
+             notify its operator until it is given a role or released"
+        ),
         Undo::EarlierRoleLost {
             role: earlier,
             kit_id,
         } => format!(
             "  {agent}: took role {role} back, but its earlier role {earlier} came from kit \
-             {kit_id}, which this apply cannot give back; apply that kit again"
+             {kit_id}, which this apply cannot give back; until it has a role it can only \
+             notify its operator, so apply that kit again"
         ),
         Undo::Failed(failure) => {
             format!("  {agent}: may still hold role {role}; could not take it back: {failure}")

@@ -91,7 +91,7 @@ Across machines, the roles can be handed out instead of started by hand. Run `ar
   host_requirements: [image_generation]
 ```
 
-The artist goes to a Mac that can generate, preferring one with its weights downloaded. A capable Mac given another role stops serving generation and asks the artist, and goes back to serving when its role ends.
+The artist goes to a Mac that can generate, preferring one with its weights downloaded. A capable Mac given another role stops serving generation and asks the artist, and serves again once it is released or given the artist role; a role that ends by itself leaves it serving nothing.
 
 Delivery uses the agent's existing Iroh data-plane node, the one released `arkavo` binaries already start (the `iroh` feature). The data plane carries plain references (name, ticket, content hash, size, media type) and knows nothing about images; the asset layer pairs those references with the manifest. An agent built without the node neither generates nor asks members, since nothing could be delivered.
 

@@ -59,6 +59,16 @@ impl ToolMemory {
         // Preserve last_observe_full — the observed state is still valid
     }
 
+    /// Forget everything, the last observed state included.
+    /// Used when the agent's role changes: what a role observed is its own.
+    /// The running count stays, since callers compare it across a cycle.
+    pub fn reset(&mut self) {
+        *self = Self {
+            total_recorded: self.total_recorded,
+            ..Self::new(self.max_entries)
+        };
+    }
+
     pub fn add(&mut self, tool_name: String, args: &serde_json::Value, result: &str) {
         let action_type = args
             .get("Action")
@@ -622,6 +632,20 @@ mod tests {
     }
 
     #[spec("SRV-003")]
+    #[test]
+    fn reset_forgets_the_last_observation_and_keeps_the_count() {
+        let mut mem = ToolMemory::new(5);
+        mem.add(
+            "vault:observe".to_string(),
+            &serde_json::json!({}),
+            "the vault is open",
+        );
+        assert!(mem.last_observe_full().is_some());
+        mem.reset();
+        assert!(mem.last_observe_full().is_none() && mem.format_recent_for_context().is_none());
+        assert_eq!((mem.entry_count(), mem.total_recorded()), (0, 1));
+    }
+
     #[test]
     fn test_last_observe_full_captured() {
         let mut mem = ToolMemory::new(10);

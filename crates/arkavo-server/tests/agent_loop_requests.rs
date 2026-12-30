@@ -29,6 +29,35 @@ async fn a_specialist_spends_no_inference_before_a_task_arrives() {
     );
 }
 
+/// Regression: an agent kept the conversation of a role that had ended, so
+/// what the role read reached whatever the agent did next.
+#[arkavo_test_macros::spec("SKD-011")]
+#[tokio::test]
+async fn a_role_change_forgets_the_conversation() {
+    let script = Script::new(vec![
+        text("The launch code is swordfish."),
+        text("Still swordfish."),
+        text("I do not know."),
+    ]);
+    let agent = RunningAgent::start(AgentMode::Specialist, false, script).await;
+
+    agent.ask("What is the launch code?").await;
+    agent.ask("And now?").await;
+    agent.metadata().write().await.role_changes += 1;
+    agent.ask("What did we talk about?").await;
+    let script = agent.stop().await;
+
+    assert!(
+        script.prompt(1).contains("swordfish"),
+        "one role is one conversation"
+    );
+    assert!(
+        !script.prompt(2).contains("swordfish") && !script.prompt(2).contains("launch code"),
+        "got {}",
+        script.prompt(2)
+    );
+}
+
 const TOOL_NUDGE: &str = "You MUST use a tool now";
 
 /// Regression: the model answered a delegated task in 1,527 characters of

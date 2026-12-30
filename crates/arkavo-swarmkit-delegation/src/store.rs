@@ -9,6 +9,8 @@ use crate::protocol::Binding;
 
 const BINDING_FILE: &str = "swarmkit-binding.json";
 const DELEGATION_FILE: &str = "swarmkit-delegation.json";
+/// Present from the first role an orchestrator gives until a release.
+const ENLISTED_FILE: &str = "swarmkit-enlisted.json";
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -67,6 +69,32 @@ impl StateStore {
 
     pub fn save_delegation(&self, wire: Option<&Value>) -> Result<(), StoreError> {
         self.save(DELEGATION_FILE, wire)
+    }
+
+    /// Whether this specialist has held a role since it was last released.
+    ///
+    /// Kept apart from the delegation, which an expiry, a revocation or a
+    /// file that no longer verifies removes: what is left when a role is
+    /// gone must not look like an agent that never had one.
+    pub fn load_enlisted(&self) -> Result<bool, StoreError> {
+        let path = self.dir.join(ENLISTED_FILE);
+        path.try_exists()
+            .map_err(|source| StoreError::Io { path, source })
+    }
+
+    pub fn save_enlisted(&self, enlisted: bool) -> Result<(), StoreError> {
+        let marker = enlisted.then(|| serde_json::json!({ "enlisted": true }));
+        self.save(ENLISTED_FILE, marker.as_ref())
+    }
+
+    /// Forget the role, the binding and that there ever was a role.
+    ///
+    /// The marker goes last, so a release cut short leaves an agent with
+    /// too few tools rather than too many.
+    pub fn release(&self) -> Result<(), StoreError> {
+        self.save_delegation(None)?;
+        self.save_binding(None)?;
+        self.save_enlisted(false)
     }
 
     fn save(&self, name: &str, value: Option<&Value>) -> Result<(), StoreError> {

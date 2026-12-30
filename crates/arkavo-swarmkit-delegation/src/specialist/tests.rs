@@ -257,3 +257,76 @@ fn an_oversized_envelope_is_refused_before_parsing() {
         RefusalReason::InvalidEnvelope
     );
 }
+
+/// Regression: an agent whose role had ended looked like one that never
+/// had a role, so it was given every tool.
+#[spec("SKD-006")]
+#[test]
+fn a_specialist_remembers_it_held_a_role_until_it_is_released() {
+    let f = fixture();
+    let orchestrator = AgentKeypair::generate();
+    let now = Utc::now();
+    let mut s = open(&f, FIRST_USE);
+    assert!(!s.enlisted());
+    let admitted = s
+        .admit(
+            envelope(&orchestrator, &f.me, "writer", now).wire().clone(),
+            now,
+        )
+        .unwrap();
+    assert!(!s.enlisted(), "a role not taken leaves no trace");
+    s.commit(admitted, now).unwrap();
+    assert!(s.enlisted());
+
+    // The role expires while the agent is stopped.
+    let later = now + TimeDelta::days(2);
+    let s = Specialist::open(f.me.clone(), f.store.clone(), FIRST_USE, later).unwrap();
+    assert!(s.active().is_none() && s.enlisted());
+    let mut s = open(&f, FIRST_USE);
+    assert!(s.enlisted(), "and it is still known after another restart");
+
+    s.bind_operator(&did(&AgentKeypair::generate()), now)
+        .unwrap();
+    assert!(s.enlisted(), "naming an orchestrator is not a release");
+    s.release().unwrap();
+    assert!(!s.enlisted() && !open(&f, FIRST_USE).enlisted());
+}
+
+#[spec("SKD-005")]
+#[test]
+fn only_a_revocation_that_releases_forgets_the_role() {
+    let f = fixture();
+    let mut s = open(&f, FIRST_USE);
+    let orchestrator = AgentKeypair::generate();
+    let now = Utc::now();
+    accept(&mut s, &envelope(&orchestrator, &f.me, "writer", now)).unwrap();
+    for release in [false, true] {
+        let revocation = Revocation::new(did(&orchestrator), f.me.clone(), None, release, now)
+            .sign(&orchestrator)
+            .unwrap();
+        s.revoke(revocation.wire().clone(), now).unwrap();
+        assert!(s.active().is_none());
+        assert_eq!(s.enlisted(), !release);
+        assert_eq!(open(&f, FIRST_USE).enlisted(), !release);
+    }
+}
+
+/// A role stored by a version that wrote no marker counts as one held.
+#[spec("SKD-006")]
+#[test]
+fn a_role_stored_without_the_marker_still_counts() {
+    let f = fixture();
+    let orchestrator = AgentKeypair::generate();
+    let expired = envelope(
+        &orchestrator,
+        &f.me,
+        "writer",
+        Utc::now() - TimeDelta::days(2),
+    );
+    f.store.save_delegation(Some(expired.wire())).unwrap();
+    assert!(!f.store.load_enlisted().unwrap());
+
+    let s = open(&f, FIRST_USE);
+    assert!(s.active().is_none() && s.enlisted());
+    assert!(open(&f, FIRST_USE).enlisted());
+}

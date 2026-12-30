@@ -64,6 +64,10 @@ pub struct AgentMetadata {
     /// Distinguishes "unspecialized" from "specialized with zero tool grants"
     /// so a zero-grant role yields zero tools, not the full registry.
     pub specialized: bool,
+    /// How many times a role an orchestrator assigns has started or ended.
+    /// The agent loop forgets its conversation and tool memory when this
+    /// moves, so what one role saw does not reach the next.
+    pub role_changes: u64,
     /// Authored per-MTok pricing table received in a specialization bundle.
     /// Applied to the agent's `Router` so its live spend-plane gate prices
     /// cloud arms from the manifest (the pricing home) instead of the built-in

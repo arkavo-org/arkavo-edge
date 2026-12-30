@@ -70,6 +70,7 @@ pub struct Specialist {
     policy: Policy,
     binding: Option<Binding>,
     active: Option<SignedDelegation>,
+    enlisted: bool,
     nonces: NonceCache,
     revocation_nonces: NonceCache,
 }
@@ -97,6 +98,12 @@ impl Specialist {
                         .as_ref()
                         .is_some_and(|b| b.orchestrator == d.orchestrator)
             });
+        // A stored role without the marker was accepted by a version that
+        // did not write one.
+        let enlisted = store.load_enlisted()? || stored.is_some();
+        if enlisted {
+            store.save_enlisted(true)?;
+        }
         if stored.is_some() && active.is_none() {
             store.save_delegation(None)?;
         }
@@ -106,6 +113,7 @@ impl Specialist {
             policy,
             binding,
             active,
+            enlisted,
             nonces: NonceCache::new(NONCE_CAPACITY),
             revocation_nonces: NonceCache::new(NONCE_CAPACITY),
         })
@@ -122,6 +130,12 @@ impl Specialist {
 
     pub fn active(&self) -> Option<&Delegation> {
         self.active.as_ref().map(SignedDelegation::delegation)
+    }
+
+    /// Whether this specialist has held a role since it was last released,
+    /// so that having none now means its role ended.
+    pub fn enlisted(&self) -> bool {
+        self.enlisted
     }
 
     /// `swarmkit/status` (§7.3.4), with what the host reports about itself.
@@ -174,11 +188,13 @@ impl Specialist {
         Ok(())
     }
 
-    /// Forget the binding and the delegation, on the local operator's word.
+    /// Forget the binding, the delegation and that there was one, on the
+    /// word of the local operator or of the bound orchestrator.
     pub fn release(&mut self) -> Result<(), StoreError> {
-        self.drop_active()?;
-        self.store.save_binding(None)?;
+        self.active = None;
+        self.store.release()?;
         self.binding = None;
+        self.enlisted = false;
         Ok(())
     }
 
@@ -232,6 +248,9 @@ impl Specialist {
     /// step 7), replacing any it held.
     pub fn commit(&mut self, admitted: Admitted, now: DateTime<Utc>) -> Result<Ready, StoreError> {
         let Admitted { signed, binds } = admitted;
+        // First, so that no crash leaves a role on disk without it.
+        self.store.save_enlisted(true)?;
+        self.enlisted = true;
         if let Some(binding) = binds {
             self.store.save_binding(Some(&binding))?;
             self.binding = Some(binding);

@@ -20,6 +20,11 @@ use super::{Candidate, Failure, Specialists};
 pub(in crate::commands::kit::apply) enum Undo {
     /// The agent is as it was before the apply.
     Restored,
+    /// This flight's role was taken back from an agent that was bound to this
+    /// orchestrator and had no role. If it took the role, it is left with
+    /// `notify_operator` alone: to the agent this is a role that ended, and
+    /// releasing it instead would undo a binding this apply did not make.
+    NoRole,
     /// This flight's role was taken back, but the agent's earlier role came
     /// from another kit, so this apply cannot give it back.
     EarlierRoleLost { role: String, kit_id: String },
@@ -68,12 +73,15 @@ pub(super) async fn undo<S: Specialists>(
             if was_unbound && refusal.reason == RefusalReason::NotBoundOrchestrator => {}
         Err(failure) => return Undo::Failed(failure),
     }
+    if was_unbound {
+        return Undo::Restored;
+    }
     let Some(earlier) = before
         .delegation
         .as_ref()
-        .filter(|d| !was_unbound && d.flight_id != flight && d.expires > now)
+        .filter(|d| d.flight_id != flight && d.expires > now)
     else {
-        return Undo::Restored;
+        return Undo::NoRole;
     };
     // An agent that never took this flight's role still holds its earlier
     // one, and the flight-scoped revocation left it alone.

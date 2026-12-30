@@ -109,9 +109,10 @@ scenarios:
       - "A stored envelope that no longer verifies, has expired, names another specialist, or comes from an orchestrator other than the bound one is dropped from disk"
       - "An envelope from the same orchestrator issued before the active one is refused as replayed, though the nonce cache starts empty after a restart"
       - "When a delegation expires it is dropped, on disk too, and the binding stays"
+      - "That it has held a role is recorded before the role is, and stays on disk however the role goes, until a release; a role stored by a version without the record counts as one held"
     refs:
       - crates/arkavo-swarmkit-delegation/src/specialist.rs
-    changed: "2026-10-16"
+    changed: "2026-12-25"
 
   - id: SKD-007
     name: The local operator names or releases the orchestrator
@@ -180,7 +181,7 @@ scenarios:
     changed: "2026-10-16"
 
   - id: SKD-011
-    name: A role changes what the running agent does, and its end restores it
+    name: A role changes what the running agent does, and its end leaves it no tools
     criticality: high
     given:
       - An agent started without a kit that accepts a delegation
@@ -189,14 +190,18 @@ scenarios:
       - "The host must provide each of host_requirements (image_generation needs a host that can generate), the role's model must resolve to one this host runs, and initial_inputs must be empty; otherwise host_unsuitable, and nothing is bound or changed"
       - "The agent's purpose becomes the objective and the role's skill instructions (or its description), its model the role's, its description the role's, and its tools the role's grants; the agent loop picks up the new purpose and tool set on its next cycle"
       - "It serves image generation exactly while its role lists image_generation, so a qualifying Mac given a role without it asks the member that has it (ASSET-010)"
-      - "A revocation or expiry restores the purpose, model, description, every tool and the generation the agent started with; a restarted agent takes its role up again"
+      - "A revocation or expiry restores the purpose, model and description the agent started with, but no tool except notify_operator (SRV-016), and it stops serving image generation; this holds until it takes another role or is released"
+      - "It holds after a restart too, and for a role that expired while the agent was stopped or that its host can no longer take; an agent that still holds a role takes it up again"
+      - "A release restores every tool and the generation the agent started with: one by its bound orchestrator (a signed revocation with release_binding: true) at once, one by its operator (arkavo agent release) when the agent restarts. Naming another orchestrator is not a release"
+      - "Whenever a role starts or ends, the agent loop forgets its conversation and tool memory before its next cycle; a cycle already running finishes with the tools it started with"
+      - "An agent started with a kit role is not changed by any of this"
     refs:
       - crates/arkavo-server/src/server/swarmkit.rs
       - crates/arkavo-server/src/server/agent_loop.rs
       - crates/arkavo-server/src/server/assets.rs
       - crates/arkavo-image-gen/src/hosting.rs
       - crates/arkavo-image-gen/src/tool.rs
-    changed: "2026-10-16"
+    changed: "2026-12-25"
 
   - id: SKD-012
     name: arkavo kit apply gives a kit's roles to running agents, all or none
@@ -212,10 +217,11 @@ scenarios:
       - "Each role goes to one agent in a signed envelope for --days (default 7, 1 to 30); an acknowledgement for a different envelope does not count"
       - "A refused offer moves the role to the next candidate; a role no candidate takes fails the command, naming the role and each refusal, after every agent the apply touched is put back as it was"
       - "Putting an agent back revokes this flight's role, releases a binding the agent did not have before the apply, and gives back a role it held from an earlier flight of the same kit; an earlier role from another kit is reported as lost"
+      - "An agent that was bound and had no role is not released, so if it took this flight's role it is left with notify_operator alone (SKD-011); the report says so"
       - "An offer whose outcome is unknown (a timeout, a dropped connection, or an acknowledgement of another envelope) counts as touching the agent: it is put back whether the apply fails or the role went to another agent"
       - "A kit without kit.id, or with a pipeline topology, is refused before any agent is contacted"
     refs:
       - crates/arkavo-cli/src/commands/kit/apply.rs
       - crates/arkavo-cli/src/commands/kit/apply/flight.rs
       - crates/arkavo-cli/src/commands/kit/usage.rs
-    changed: "2026-10-16"
+    changed: "2026-12-25"
