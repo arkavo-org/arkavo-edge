@@ -262,7 +262,7 @@ components:
     module: arkavo_agent_auth
     description: Agent authentication, token management and the agent key's agreement to its owner
     criticality: critical
-    scenario_count: 8
+    scenario_count: 9
     invariants:
       - Tokens stored encrypted
       - Single-use challenges
