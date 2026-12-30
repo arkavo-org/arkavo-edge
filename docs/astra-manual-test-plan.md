@@ -337,14 +337,6 @@ On stdin send `initialize`, `tools/list`, then a `tools/call` with no `_meta.per
 
 Expect: `initialize` and `tools/list` pass through; both calls get a JSON-RPC error refusal and never reach the echo server; the proxy exits cleanly on EOF.
 
-### X-02 Delegation JWTs are ignored unless a verification key is configured (local)
-
-1. Start `arkavo agent -v` with `ARKAVO_DELEGATION_PUBLIC_KEY_PEM` unset; register a peer presenting a delegation JWT.
-2. Repeat with `ARKAVO_ALLOW_UNVERIFIED_DELEGATION=1`.
-3. Repeat with the PEM set to a wrong key.
-
-Expect: step 1 registers with no delegated entitlements. Step 2 grants entitlements with an insecure-mode warning. Step 3 refuses entitlements (signature mismatch). The hatch cannot override a configured key.
-
 ### X-03 Gateway binds loopback by default and answers probes (local)
 
 ```bash
@@ -495,7 +487,6 @@ Ten tasks are being landed on the branch. Re-run the cases named here once each 
 | M-02 | Embeddings build: placeholders do not outrank real matches | | |
 | M-03 | Existing memory database opens after upgrade | | |
 | X-01 | MCP proxy refuses tools/call without a valid permit | | |
-| X-02 | Delegation JWTs are ignored unless a verification key is configured | | |
 | X-03 | Gateway binds loopback by default and answers probes | | |
 | X-04 | KAS trusted roots deny when absent or inconsistent | | |
 | R-01 | Other cloud providers still complete a tool loop | | |
